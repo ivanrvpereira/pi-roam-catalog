@@ -5,7 +5,7 @@ import { PLUGINS_MAX } from "../collect/fetch.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
 import { MODEL_REQUESTS_MAX, updaterAt } from "../collect/update.ts";
-import { curate, PNG, plugin, type Repo, readCatalog, type World, world } from "./world.ts";
+import { curate, inFolder, manifest, PNG, plugin, type Repo, readCatalog, suite, type World, world } from "./world.ts";
 
 const REPO = "someone/catalogue";
 let w: World;
@@ -16,6 +16,8 @@ const relatedToAll =
 	(ask: AskModel): AskModel =>
 	async (prompt) =>
 		(await ask(prompt)).replaceAll('"unsure"', '"yes"');
+const folders = (count: number): Record<string, string> =>
+	Object.assign({}, ...Array.from({ length: count }, (_, at) => inFolder(`plugins/p${at}`, `ann.p${at}`)));
 const forget = () => {
 	for (const list of [w.asked, w.read, w.factsAsked]) list.length = 0;
 };
@@ -158,11 +160,7 @@ describe("the next run", () => {
 		w = world(plugin("zoe/changed"));
 		await update();
 		w.repos[0]!.files["README.md"] = "# Changed\n\nIt counts better.";
-		const many = Array.from({ length: MODEL_REQUESTS_MAX + 20 }, (_, at): [string, string] => [
-			`plugins/p${at}/plugin.json`,
-			JSON.stringify({ name: `ann.p${at}`, title: `Part ${at}` }),
-		]);
-		w.repos.push(plugin("ann/many", { files: Object.fromEntries(many) }), plugin("ben/one"), plugin("ben/two"));
+		w.repos.push(suite("ann/many", folders(MODEL_REQUESTS_MAX + 20)), plugin("ben/one"), plugin("ben/two"));
 		forget();
 		await update();
 		assert.equal(w.asked.length, MODEL_REQUESTS_MAX);
@@ -284,18 +282,9 @@ describe("pictures", () => {
 });
 
 describe("a removal", () => {
-	const inFolder = (folder: string) => ({
-		[`${folder}/plugin.json`]: JSON.stringify({ name: `ann.${folder}`, title: folder }),
-		[`${folder}/README.md`]: `# ${folder}`,
-	});
-	const forPi = { "package.json": JSON.stringify({ peerDependencies: { "@earendil-works/pi-roam": "*" } }) };
-	const two = (more: object = {}): Repo => ({
-		repo: "ann/tools",
-		createdAt: "2026-12-20T10:00:00Z",
-		description: "Tools",
-		files: { ...forPi, ...inFolder("one"), ...inFolder("two") },
-		...more,
-	});
+	const one = inFolder("one", "ann.one");
+	const two = (more: Partial<Repo> = {}): Repo =>
+		suite("ann/tools", { ...one, ...inFolder("two", "ann.two") }, { description: "Tools", ...more });
 
 	it("of one plugin holds after its repository is renamed", async () => {
 		w = world(two());
@@ -308,7 +297,7 @@ describe("a removal", () => {
 	});
 
 	it("of a repository's only plugin doesn't bring the repository back as a project", async () => {
-		w = world(plugin("ann/kept"), two({ files: { ...forPi, ...inFolder("one") } }));
+		w = world(plugin("ann/kept"), suite("ann/tools", one, { description: "Tools" }));
 		curate(w, "removed.json", [{ repo: "ann/tools", path: "one", why: "asked by the author" }]);
 		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/kept#"]]);
 		assert.doesNotMatch(readFileSync(w.folder.site("data", "excluded.json"), "utf8"), /ann\/tools/);
@@ -322,30 +311,15 @@ describe("a removal", () => {
 	});
 });
 
-describe("a plugin that curation/plugins.json doesn't list", () => {
-	it("is left out for the reason given there, and its repository's others stay", async () => {
-		const id = "ann/tools#packs/mail";
-		w = world(
-			plugin("ann/tools", { files: { "packs/mail/plugin.json": JSON.stringify({ name: "mail" }) } }),
-			plugin("ben/tools", { files: { "packs/mail/plugin.json": JSON.stringify({ name: "mail" }) } }),
-		);
-		curate(w, "plugins.json", { notListed: { [id]: "part of another plugin" } });
-		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/tools#", "ben/tools#", "ben/tools#packs/mail"]]);
-		assert.deepEqual(JSON.parse(readFileSync(w.folder.site("data", "excluded.json"), "utf8")), [
-			{ id, repo: "ann/tools", path: "packs/mail", name: "mail", reason: "part of another plugin" },
-		]);
-	});
-});
-
 describe("one repository doesn't stop a run", () => {
-	const manifest = (name: unknown, title: unknown = "Title", more: object = {}) => ({
-		"plugin.json": JSON.stringify({ $schema: "pi-roam-plugin.schema.json", name, title, ...more }),
+	const manifestOf = (name: string, title = "Title", more: object = {}) => ({
+		"plugin.json": manifest(name, { $schema: "pi-roam-plugin.schema.json", title, ...more }),
 	});
 	const token = `ghp_${"a1B2".repeat(9)}`;
 	const cases: Record<string, Partial<Repo>> = {
-		"a name every object has": { files: manifest("constructor") },
-		"another name every object has": { files: manifest("__proto__", { toString: 1 }) },
-		"a blank name and title": { files: manifest(" ", "\u200b") },
+		"a name every object has": { files: manifestOf("constructor") },
+		"another name every object has": { files: manifestOf("__proto__", "Title", { toString: 1 }) },
+		"a blank name and title": { files: manifestOf(" ", "\u200b") },
 	};
 	for (const [what, more] of Object.entries(cases))
 		it(`with ${what}: it is listed`, async () => {
@@ -356,7 +330,7 @@ describe("one repository doesn't stop a run", () => {
 		});
 
 	it("with something that looks like a secret: its entry stays out, with a note that doesn't repeat it", async () => {
-		w = world(plugin("ann/kept"), plugin("eve/odd", { files: manifest("eve.odd", "Odd", { description: token }) }));
+		w = world(plugin("ann/kept"), plugin("eve/odd", { files: manifestOf("eve.odd", "Odd", { description: token }) }));
 		const result = await update();
 		assert.deepEqual([result.failures, ids()], [[], ["ann/kept#"]]);
 		assert.match(result.notes.map(({ kind, about }) => `${kind} ${about}`).join("\n"), /entry left out eve\/odd#/);
@@ -380,7 +354,7 @@ describe("one repository doesn't stop a run", () => {
 		w = world(
 			plugin("ann/kept"),
 			plugin("eve/odd", {
-				files: { [`${token}/plugin.json`]: '{"name":"x"}', [`docs/screenshot-${token}.png`]: "a" },
+				files: { [`${token}/plugin.json`]: manifest("x"), [`docs/screenshot-${token}.png`]: "a" },
 			}),
 		);
 		assert.deepEqual((await update()).failures, []);
@@ -396,17 +370,13 @@ describe("one repository doesn't stop a run", () => {
 	});
 
 	it("with more plugins than are read: some are listed, and a note names it", async () => {
-		const many = Array.from({ length: PLUGINS_MAX + 2 }, (_, at) => [
-			`plugins/p${at}/plugin.json`,
-			`{"name":"eve.p${at}"}`,
-		]);
-		w = world(plugin("ann/kept"), plugin("eve/odd", { files: Object.fromEntries(many) }));
+		w = world(plugin("ann/kept"), suite("eve/odd", folders(PLUGINS_MAX + 2)));
 		const result = await update(w.tools(null));
 		assert.deepEqual(
 			[result.failures, result.waiting.length],
 			[[{ kind: "no entries", about: "" }], PLUGINS_MAX + 1],
 		);
-		assert.match(JSON.stringify(result.notes), /plugins left out","about":"3 of eve\/odd/);
+		assert.match(JSON.stringify(result.notes), /plugins left out","about":"2 of eve\/odd/);
 	});
 
 	it("with files GitHub gives no answer for: its entry stays as it was, and it is read the next time", async () => {
@@ -481,7 +451,7 @@ describe("what ends a run in the middle of its work lets go of the folder only w
 	it("reading repositories", async () => {
 		w = world(...many());
 		const tools = w.tools();
-		const { calls, call } = work(async () => ({ root: "", blobs: {}, folders: {} }));
+		const { calls, call } = work(async () => ({ root: "", blobs: {}, folders: {}, facets: [] }));
 		await endsWith({ ...tools, gitHub: { ...tools.gitHub, tree: call } }, calls);
 	});
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { commandsIn, installOf } from "../collect/install.ts";
 import { updaterAt } from "../collect/update.ts";
-import { plugin, readCatalog, type World, world } from "./world.ts";
+import { inFolder, plugin, type Repo, readCatalog, suite, type World, world } from "./world.ts";
 
 let w: World;
 afterEach(() => w.close());
@@ -10,8 +10,11 @@ afterEach(() => w.close());
 const FROM_GITHUB = "pi-roam plugin install git:github.com/ann/tools";
 const npm = { "package.json": JSON.stringify({ name: "@ann/tools", license: "MIT" }) };
 
-async function installs(files: Record<string, string>, listed: string | null = null): Promise<Record<string, unknown>> {
-	w = world(plugin("ann/tools", { files }));
+const installs = (files: Record<string, string>, listed: string | null = null) =>
+	installsOf(plugin("ann/tools", { files }), listed);
+
+async function installsOf(repo: Repo, listed: string | null = null): Promise<Record<string, unknown>> {
+	w = world(repo);
 	w.directory = JSON.stringify([
 		{ id: "x", repo_url: "https://github.com/ann/tools", category: null, notes: null, install_cmd: listed },
 	]);
@@ -112,13 +115,14 @@ describe("the install command", () => {
 			assert.equal((await installs({ "README.md": readme }, listed))[""], `${FROM_GITHUB}${ref}`);
 			w.close();
 		}
-		const folder = (name: string) => ({ [`plugins/${name}/plugin.json`]: JSON.stringify({ name: `ann.${name}` }) });
+		const folder = (name: string) => inFolder(`plugins/${name}`, `ann.${name}`);
 		for (const [root, ref] of [
 			[`${run("@all-v1")}`, "@all-v1"],
 			[`${run("@one-v1")}\n${run("@two-v1")}`, ""],
 			[`${run("@one-v1")}\n${run("")}`, ""],
 		] as const) {
-			const { "plugins/one": install } = await installs({ ...folder("one"), ...folder("two"), "README.md": root });
+			const files = { ...folder("one"), ...folder("two"), "README.md": root };
+			const { "plugins/one": install } = await installsOf(suite("ann/tools", files));
 			assert.equal(install, `${FROM_GITHUB}${ref}`);
 			w.close();
 		}
@@ -163,14 +167,14 @@ describe("the install command", () => {
 	});
 
 	it("may name the package that holds all plugins of the repository", async () => {
-		const folder = (name: string) => ({ [`plugins/${name}/plugin.json`]: JSON.stringify({ name: `ann.${name}` }) });
+		const folder = (name: string) => inFolder(`plugins/${name}`, `ann.${name}`);
 		const files = {
 			...npm,
 			...folder("one"),
 			...folder("two"),
 			"README.md": "`pi-roam plugin install npm:@ann/tools`",
 		};
-		const { "": _root, ...found } = await installs(files);
+		const found = await installsOf(suite("ann/tools", files));
 		const install = "pi-roam plugin install npm:@ann/tools";
 		assert.deepEqual(found, { "plugins/one": install, "plugins/two": install });
 	});
@@ -178,12 +182,12 @@ describe("the install command", () => {
 	it("is for a folder of the repository where the README says so, and only if the folder's name is safe", async () => {
 		const names = ["plugins/one", "plugins/two words", "plugins/$(id)", "-rf"];
 		const files = Object.fromEntries(
-			names.flatMap((name) => [
-				[`${name}/plugin.json`, JSON.stringify({ name: `ann.${name}` })],
+			names.flatMap((name, at) => [
+				...Object.entries(inFolder(name, `ann.p${at}`)),
 				[`${name}/README.md`, `\`pi-roam plugin install "$PWD/${name}"\``],
 			]),
 		);
-		const { "": _root, ...found } = await installs(files);
+		const found = await installsOf(suite("ann/tools", files));
 		assert.deepEqual(found, {
 			"plugins/one": "git clone https://github.com/ann/tools\ncd tools\npi-roam plugin install ./plugins/one",
 			"plugins/two words": null,

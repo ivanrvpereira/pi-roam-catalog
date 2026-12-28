@@ -21,8 +21,6 @@ export type Curation = {
 		/** Start of a plugin name → the repository all such plugins come from. */
 		readonly originalPrefixes: Readonly<Record<string, string>>;
 		readonly examples: readonly string[];
-		/** `owner/name#folder` → why this plugin is no entry of its own. */
-		readonly notListed: Readonly<Record<string, string>>;
 	};
 	readonly pictures: {
 		readonly skip: readonly { readonly repo: string; readonly picture: string }[];
@@ -35,7 +33,7 @@ export type Curation = {
 export const NO_CURATION: Curation = {
 	removed: [],
 	repos: { related: {}, ownForks: [], alsoProjects: [], notListed: {} },
-	plugins: { originals: {}, originalPrefixes: {}, examples: [], notListed: {} },
+	plugins: { originals: {}, originalPrefixes: {}, examples: [] },
 	pictures: { skip: [], add: [], frames: {} },
 };
 

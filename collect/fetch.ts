@@ -12,11 +12,13 @@ export type RepoFiles = {
 	readonly blobs: Readonly<Record<string, readonly [sha: string, size: number]>>;
 	readonly folders: Readonly<Record<string, string>>;
 	readonly texts: Readonly<Record<string, string>>;
+	/** The files Pi Roam would run, in and below the folders with a manifest. Unknown in what was read before they were noted. */
+	readonly facets?: readonly string[];
 	/** Commits a fork has that its parent doesn't; `null` where GitHub doesn't say. */
 	readonly ahead: number | null;
 };
 
-export const NO_FILES: RepoFiles = { head: null, root: "", blobs: {}, folders: {}, texts: {}, ahead: 0 };
+export const NO_FILES: RepoFiles = { head: null, root: "", blobs: {}, folders: {}, texts: {}, facets: [], ahead: 0 };
 const NOT_ITS_OWN =
 	/(^|\/)(node_modules|vendor|dist|build|\.git|test|tests|__tests__|fixtures?|__fixtures__|testdata|third[-_]party)(\/|$)/i;
 const README = /(^|\/)readme(\.(md|markdown|mdx|rst|txt))?$/i;
@@ -79,7 +81,7 @@ export async function fetchRepos(
 		const file = folder.work("repos", fileOf(facts.repo));
 		const before = readJson<RepoFiles>(file, NO_FILES);
 		if (facts.head === null) return void files.set(facts.repo, NO_FILES);
-		if (before.head === facts.head) return void files.set(facts.repo, before);
+		if (before.head === facts.head && before.facets !== undefined) return void files.set(facts.repo, before);
 		try {
 			const now = await fetchRepo(gitHub, facts, facts.head, before);
 			write(file, JSON.stringify(now));
@@ -100,7 +102,7 @@ export async function fetchRepos(
 }
 
 async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
-	const tree = await gitHub.tree(facts.repo, head);
+	const { root, folders, ...tree } = await gitHub.tree(facts.repo, head);
 	const ahead = await gitHub.ahead(facts);
 	const known = new Map(
 		Object.entries(before.texts).flatMap(([path, text]) => {
@@ -109,6 +111,11 @@ async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before:
 		}),
 	);
 	const blobs = Object.fromEntries(Object.entries(tree.blobs).filter(([path]) => path.length <= PATH_MAX));
+	const withManifest = new Set(manifestsIn(Object.keys(blobs)).map(folderOf));
+	const facets = tree.facets.filter((path) => {
+		const folder = folderOf(path);
+		return withManifest.has(folder) || (posix.basename(folder) === "src" && withManifest.has(folderOf(folder)));
+	});
 	const wanted = wantedTexts(blobs).map((path) => ({ path, id: blobs[path]![0] }));
 	const missing = [...new Set(wanted.map(({ id }) => id))].filter((id) => !known.has(id));
 	const got = missing.length === 0 ? new Map<string, string>() : await gitHub.texts(facts.repo, missing);
@@ -118,5 +125,5 @@ async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before:
 			return text === undefined ? [] : [[path, text]];
 		}),
 	);
-	return { head, ...tree, blobs, texts, ahead };
+	return { head, root, folders, blobs, texts, facets, ahead };
 }

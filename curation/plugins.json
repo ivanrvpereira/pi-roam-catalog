@@ -26,16 +26,6 @@
 	},
 	"examples": [
 		"dev.roamblocks.starter",
-		"ram4.eval-model",
 		"rcarmo.sample"
-	],
-	"notListed": {
-		"jellypapi/agent-simulator#plugins/agent-simulator": "made for Codex and Cursor, not for Pi Roam",
-		"matthias/pi-roam-connections#plugins/connections/packs/gmail": "part of the plugin Connections in the same repository",
-		"matthias/pi-roam-connections#plugins/connections/packs/google-drive": "part of the plugin Connections in the same repository",
-		"matthias/pi-roam-connections#plugins/connections/packs/gsales": "part of the plugin Connections in the same repository",
-		"matthias/pi-roam-connections#plugins/connections/packs/linkedin": "part of the plugin Connections in the same repository",
-		"matthias/pi-roam-connections#plugins/connections/packs/notion": "part of the plugin Connections in the same repository",
-		"matthias/pi-roam-connections#plugins/connections/packs/x": "part of the plugin Connections in the same repository"
-	}
+	]
 }

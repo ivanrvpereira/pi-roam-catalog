@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { chunks, pooled } from "./folder.ts";
+import { isFacet } from "./plugin-rules.ts";
 import { areTooMany, Problem, reasonOf } from "./problem.ts";
 import type { Run } from "./run.ts";
 import type { RepoFacts } from "./types.ts";
@@ -10,6 +11,8 @@ export type Tree = {
 	/** Path → content id and size, of manifests, READMEs and pictures alone. */
 	readonly blobs: Readonly<Record<string, readonly [sha: string, size: number]>>;
 	readonly folders: Readonly<Record<string, string>>;
+	/** The files with a name Pi Roam runs a plugin's code from. */
+	readonly facets: readonly string[];
 };
 export type Found = { readonly total: number; readonly repos: string[]; readonly next: string | null };
 
@@ -175,11 +178,13 @@ export function gitHub(
 			if (truncated) throw new Problem("github", "more files than GitHub lists");
 			const blobs: Record<string, [string, number]> = {};
 			const folders: Record<string, string> = {};
+			const facets: string[] = [];
 			for (const { type, path, sha: id, size } of tree) {
 				if (type === "tree") folders[path] = id;
 				else if (type === "blob" && isWanted(path)) blobs[path] = [id, size];
+				else if (type === "blob" && isFacet(path)) facets.push(path);
 			}
-			return { root: sha, blobs, folders };
+			return { root: sha, blobs, folders, facets };
 		},
 		async texts(repo, ids) {
 			const texts = new Map<string, string>();

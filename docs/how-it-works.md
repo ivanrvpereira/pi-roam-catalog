@@ -37,7 +37,7 @@ A search shows the best match first: the exact title, then words in the title, t
 | --- | --- |
 | `removed.json` | What stays out: `{ "repo": "owner/name", "path": "folder", "why": "…" }`. Without `path`, the whole repository. |
 | `repos.json` | Repositories that are related or not, forks that became projects of their own, and repositories to leave out. |
-| `plugins.json` | Where copied plugins come from, names of examples, and plugins of a repository that are no entries of their own. |
+| `plugins.json` | Where copied plugins come from, and names of examples. |
 | `pictures.json` | Pictures to skip or add, and which part of an animation to show. |
 
 A removal wins over everything else, also after the repository is renamed. While GitHub can't say what a repository with a removal is called now, no run goes on.
