@@ -1,0 +1,98 @@
+.page {
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+	padding: 1.5rem max(1.5rem, calc((100% - 44rem) / 2));
+	padding-block-end: calc(2rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+	overflow-y: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.page p,
+.page ul,
+.page h1 {
+	margin: 0;
+	padding: 0;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-block-end: 1rem;
+}
+
+.head h1 {
+	flex: 1;
+	font: var(--semantic-typography-heading-app-2);
+	letter-spacing: var(--semantic-typography-heading-app-2-letter-spacing);
+}
+
+.part {
+	margin-block-start: 1.75rem;
+}
+
+.denied {
+	margin: auto;
+	padding: 1.5rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.acts {
+	display: flex;
+	gap: 0.5rem;
+	margin-block: 0.75rem;
+}
+
+.form {
+	margin-block-end: 0.75rem;
+}
+
+.notice {
+	margin-block: 0.75rem;
+	padding: 0.75rem 1rem;
+	border-radius: var(--semantic-dimension-radius-medium);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.notice[data-tone="negative"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.notice[data-tone="warning"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.page .notice ul,
+.page .names ul {
+	padding-inline-start: 1.25rem;
+}
+
+.names,
+.none {
+	padding: 0.375rem;
+	overflow-wrap: anywhere;
+}
+
+.names summary {
+	cursor: pointer;
+}
+
+.names li {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.none,
+.count {
+	color: var(--semantic-color-text-secondary);
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}

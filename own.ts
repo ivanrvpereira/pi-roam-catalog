@@ -1,0 +1,109 @@
+import {
+	arr,
+	bool,
+	EpochMs,
+	int,
+	method,
+	nullable,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	type Static,
+	str,
+} from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { catalogPlugin } from "./plugin.ts";
+
+export const CatalogApp = catalogPlugin.app("app");
+
+export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const Settings = obj({
+	/** `owner/name` on GitHub; empty until the owner says which. Nothing runs without it. */
+	repo: str(),
+	/** Full path of the working copy. */
+	folder: str(),
+	/** `HH:MM` in `timeZone`. */
+	time: str(),
+	timeZone: str(),
+	/** Describes new plugins; without one they wait. */
+	model: nullable(ModelChoice),
+	/** Whether a run that passed its checks puts the page online by itself. */
+	publishing: bool(),
+});
+export type Settings = Static<typeof Settings>;
+
+export const SettingsChange = obj({
+	repo: opt(str({ pattern: REPO.source })),
+	folder: opt(str({ min: 1, max: 1000 })),
+	time: opt(str({ pattern: TIME.source })),
+	timeZone: opt(str({ min: 1, max: 100 })),
+	model: opt(nullable(ModelChoice)),
+	publishing: opt(bool()),
+});
+export type SettingsChange = Static<typeof SettingsChange>;
+
+export const Fact = obj({ kind: str(), about: str() });
+export type Fact = Static<typeof Fact>;
+
+/** `first`: the first of them, for reading; `count`: how many there are. */
+const Names = obj({ count: int({ min: 0 }), first: arr(str()) });
+export type Names = Static<typeof Names>;
+
+export const Report = obj({
+	entries: int({ min: 0 }),
+	published: int({ min: 0 }),
+	added: Names,
+	changed: Names,
+	dropped: Names,
+	waiting: Names,
+	failures: arr(Fact),
+	notes: arr(Fact),
+});
+export type Report = Static<typeof Report>;
+
+/**
+ * How a run ended: the page is online (`published`) or was already (`same`), it passed its checks and waits for the
+ * owner (`ready`), the checks refused it (`refused`), or it didn't get that far (`failed`).
+ */
+export const Outcome = oneOf("published", "same", "ready", "refused", "failed");
+export const LastRun = obj({
+	startedAt: EpochMs,
+	endedAt: EpochMs,
+	by: oneOf("schedule", "person"),
+	outcome: Outcome,
+	problem: nullable(Fact),
+	report: nullable(Report),
+});
+export type LastRun = Static<typeof LastRun>;
+
+export const Running = obj({ startedAt: EpochMs, stage: str(), count: int({ min: 0 }) });
+export type Running = Static<typeof Running>;
+
+export const ToolsFound = obj({ missing: arr(str()), signedIn: bool() });
+
+/** The catalogue as the Pi's owner sees and steers it. */
+export const Catalog = catalogPlugin.remote("catalog", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		settings: Settings,
+		paused: bool(),
+		running: nullable(Running),
+		last: nullable(LastRun),
+		next: nullable(EpochMs),
+		tools: nullable(ToolsFound),
+	},
+	methods: {
+		runNow: method(),
+		/** Puts the page of the last run online, if it passed its checks and hasn't changed since. */
+		publishNow: method(),
+		setPaused: method(obj({ paused: bool() })),
+		change: method(SettingsChange),
+		lookAtTools: method(),
+	},
+});

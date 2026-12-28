@@ -1,0 +1,6 @@
+{
+	"name": "test.model-code",
+	"version": "0.0.0",
+	"title": "Model code",
+	"description": "Answers the test model provider's requests made by server code."
+}
