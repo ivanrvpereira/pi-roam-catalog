@@ -34,4 +34,4 @@ The page is ready to use. The Pi Roam plugin in this repository, which is to upd
 
 The code is under the [MIT licence](LICENSE). It doesn't cover the descriptions, names and pictures of the listed projects, here and on the `gh-pages` branch: they belong to their authors, under each project's own licence.
 
-Some listings come from [pi-roam-directory](https://github.com/exomoon0/pi-roam-directory) by exomoon0, under the [MIT licence](licenses/pi-roam-directory.txt).
+Some listings come from [pi-roam-directory](https://github.com/exomoon0/pi-roam-directory) by exomoon0, under the [MIT licence](licenses/pi-roam-directory.txt). The Pi logo on the page belongs to Earendil and follows the brand guidelines in the press kit on [pi.dev](https://pi.dev): it only shows what the list is about.
