@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Stands in for `gh`: answers from the JSON file FAKE_GITHUB names, `{ repos: { name: { files, ...facts } }, hang }`.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 const { repos, hang = false, signedOut = false } = JSON.parse(readFileSync(process.env.FAKE_GITHUB, "utf8"));
 const id = (text) => createHash("sha1").update(text).digest("hex");
 const headOf = ({ files }) => id(JSON.stringify(files));
 const say = (value) => process.stdout.write(typeof value === "string" ? value : JSON.stringify(value));
 const args = process.argv.slice(2);
+appendFileSync(process.env.FAKE_GITHUB_CALLS, `${args.join(" ").replaceAll("\n", " ")}\n`);
 
 if (args[0] === "auth") process.exit(signedOut ? 1 : 0);
 if (args[0] === "--version") process.exit(0);

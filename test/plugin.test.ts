@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	cpSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
@@ -11,7 +19,7 @@ import {
 	type PiRoamPrincipal,
 	type Reference,
 } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { normalizeContext, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	DESKTOP,
 	ids,
@@ -27,11 +35,11 @@ import {
 	testModelProvider,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { folderAt, write } from "../collect/folder.ts";
+import { readCuration } from "../collect/curation.ts";
+import { folderAt, hash, write } from "../collect/folder.ts";
 import { Catalog, type LastRun } from "../own.ts";
-import { CatalogKeeper } from "../server/keeper.ts";
 import type { SeenRequest } from "./model-code/server.ts";
-import { plugin, type Repo } from "./world.ts";
+import { type LocalGitHub, localGitHub, plugin, type Repo } from "./world.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /**
@@ -50,8 +58,9 @@ after(() => rmSync(copies, { recursive: true, force: true }));
 const REPO = "someone/catalogue";
 const ADDRESS = "/?app=ivanrvpereira.catalog.app";
 
-let place: string;
+let gitHub: LocalGitHub;
 let folder: string;
+let calls: string;
 const path = process.env.PATH ?? "";
 before(() => {
 	const programs = mkdtempSync(join(tmpdir(), "catalog-gh-"));
@@ -62,17 +71,17 @@ after(() => {
 	process.env.PATH = path;
 });
 beforeEach(() => {
-	place = realpathSync(mkdtempSync(join(tmpdir(), "catalog-plugin-")));
-	folder = join(place, "copy");
-	process.env.FAKE_GITHUB = join(place, "github.json");
-	cpSync(at("../page"), join(folder, "page"), { recursive: true });
-	const git = (...args: string[]) => execFileSync("git", args, { cwd: folder });
-	git("init", "--quiet", "--initial-branch", "main");
-	git("init", "--quiet", "--bare", join(place, REPO));
-	git("remote", "add", "origin", join(place, REPO));
+	gitHub = localGitHub();
+	gitHub.push(REPO);
+	folder = join(gitHub.place, "working-copy");
+	gitHub.git(gitHub.place, "clone", "--quiet", `https://github.com/${REPO}.git`, folder);
+	process.env.FAKE_GITHUB = join(gitHub.place, "github.json");
+	calls = join(gitHub.place, "calls");
+	process.env.FAKE_GITHUB_CALLS = calls;
+	appendFileSync(calls, "");
 	gitHubHas([plugin("ann/one"), plugin("ann/two")]);
 });
-afterEach(() => rmSync(place, { recursive: true, force: true }));
+afterEach(() => gitHub.close());
 
 const gitHubHas = (repos: Repo[], more: object = {}) =>
 	writeFileSync(
@@ -82,13 +91,25 @@ const gitHubHas = (repos: Repo[], more: object = {}) =>
 /** A run that found its candidates and was then cut off: searching GitHub takes minutes by its limits. */
 function searched(names: string[], started = Date.now()): void {
 	const { work } = folderAt(folder);
+	const curation = hash(readCuration(folderAt(folder)));
 	write(work("candidates.json"), JSON.stringify(Object.fromEntries(names.map((name) => [name, ["search"]]))));
 	write(
 		work("run.json"),
-		JSON.stringify({ started: new Date(started).toISOString(), done: ["prepare", "discover"], notes: [] }),
+		JSON.stringify({
+			repo: REPO,
+			started: new Date(started).toISOString(),
+			curation,
+			done: ["discover"],
+			notes: [],
+		}),
 	);
 }
-const online = () => execFileSync("git", ["-C", join(place, REPO), "for-each-ref"], { encoding: "utf8" });
+const isOnline = () => gitHub.git(gitHub.at(REPO), "for-each-ref").includes("refs/heads/gh-pages");
+/** Each run asks GitHub for the facts of its candidates once. */
+const runsStarted = () =>
+	readFileSync(calls, "utf8")
+		.split("\n")
+		.filter((call) => call.includes("isPrivate")).length;
 
 async function withCatalog<T>(
 	server: TestServer,
@@ -133,10 +154,10 @@ describe("a run", () => {
 		const checked = await lastRun(server);
 		assert.deepEqual([checked.outcome, checked.problem, checked.by], ["ready", null, "person"]);
 		assert.deepEqual(checked.report?.added.first, ["The one (ann/one)", "The two (ann/two)"]);
-		assert.equal(online(), "");
+		assert.equal(isOnline(), false);
 		await withCatalog(server, (catalog, ctx) => catalog.publishNow(ctx));
 		assert.equal((await lastRun(server)).outcome, "published");
-		assert.match(online(), /refs\/heads\/gh-pages/);
+		assert.equal(isOnline(), true);
 	});
 
 	it("asks the chosen model with text alone: no tools", async () => {
@@ -145,27 +166,26 @@ describe("a run", () => {
 		await runNow();
 		await lastRun(server);
 		const requests = (globalThis as unknown as { modelRequests: SeenRequest[] }).modelRequests;
-		const { model, key, messages } = requests.at(-1)!;
+		const { model, key, context: seen } = requests.at(-1)!;
 		assert.deepEqual([model, key], ["faux-1", "test"]);
 		assert.deepEqual(
-			(messages as { role: string }[]).map(({ role }) => role),
+			seen.messages.map(({ role }) => role),
 			["system", "user"],
 		);
-		assert.doesNotMatch(JSON.stringify(messages), /"tools"/);
+		const givesTools = (context: object) => /"tools(Added)?":/.test(JSON.stringify(context));
+		const tool = { name: "bash", description: "Runs a command", parameters: {} };
+		assert.equal(givesTools(normalizeContext({ systemPrompt: "", messages: [], tools: [tool] })), true);
+		assert.equal(givesTools(seen), false);
 	});
 
 	it("starts by itself at its time, with no page and no session", async (t) => {
 		const tomorrow = Date.now() + 86_400_000;
 		searched(["ann/one"], tomorrow);
 		await setUp(server);
-		const tick = () => server.host.root(async (ctx) => (await ctx.get(CatalogKeeper, {})).tick(ctx), context);
-		await tick();
 		assert.equal(await withCatalog(server, async (catalog) => catalog.running.value ?? catalog.last.value), null);
 		t.mock.timers.enable({ apis: ["Date"], now: tomorrow });
-		await tick();
-		t.mock.timers.reset();
-		const { by, outcome } = await lastRun(server);
-		assert.deepEqual([by, outcome], ["schedule", "ready"]);
+		const { by, outcome, startedAt } = await lastRun(server);
+		assert.deepEqual([by, outcome, startedAt], ["schedule", "ready", tomorrow]);
 	});
 
 	it("goes on by itself after a restart, and is never two", async () => {
@@ -173,11 +193,14 @@ describe("a run", () => {
 		gitHubHas([plugin("ann/one")], { hang: true });
 		await setUp(server);
 		await Promise.all([runNow(), runNow()]);
-		await eventually(() => withCatalog(server, async (catalog) => catalog.running.value?.stage === "gate"));
+		await eventually(async () => runsStarted() === 1);
 		gitHubHas([plugin("ann/one")]);
 		server = await server.restart(context);
 		const { outcome, report } = await lastRun(server);
 		assert.deepEqual([outcome, report?.entries], ["ready", 1]);
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		assert.equal(await withCatalog(server, async (catalog) => catalog.running.value), null);
+		assert.equal(runsStarted(), 2);
 	});
 
 	it("says what is wrong when gh is signed out, and leaves the public page alone", async () => {
@@ -185,7 +208,7 @@ describe("a run", () => {
 		await setUp(server, { publishing: true });
 		await runNow();
 		const { outcome, problem } = await lastRun(server);
-		assert.deepEqual([outcome, problem?.kind, online()], ["failed", "signed-out", ""]);
+		assert.deepEqual([outcome, problem?.kind, isOnline()], ["failed", "signed-out", false]);
 	});
 
 	it("is the owner's alone to see and steer", async () => {

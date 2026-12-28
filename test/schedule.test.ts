@@ -29,13 +29,17 @@ describe("a run is due", () => {
 	const today = at("2026-12-28T04:00:00Z");
 
 	it("once, however many were missed while Pi was down", () => {
-		const first = due(plan, now, false);
+		const first = due(plan, now, null);
 		assert.deepEqual(first, { start: true, handled: today });
-		assert.deepEqual(due({ ...plan, handled: first.handled }, now, false), { start: false, handled: today });
+		assert.deepEqual(due({ ...plan, handled: first.handled }, now, null), { start: false, handled: today });
+	});
+	it("after the page is published, when it comes during that", () => {
+		assert.deepEqual(due(plan, now, "publish"), { start: false, handled: plan.handled });
+		assert.deepEqual(due(plan, now, null), { start: true, handled: today });
 	});
 	it("never while one is on, while paused, or without a repository", () => {
-		assert.deepEqual(due(plan, now, true), { start: false, handled: today });
-		assert.deepEqual(due({ ...plan, paused: true }, now, false), { start: false, handled: today });
-		assert.deepEqual(due({ ...plan, repo: "" }, now, false), { start: false, handled: today });
+		assert.deepEqual(due(plan, now, "update"), { start: false, handled: today });
+		assert.deepEqual(due({ ...plan, paused: true }, now, null), { start: false, handled: today });
+		assert.deepEqual(due({ ...plan, repo: "" }, now, null), { start: false, handled: today });
 	});
 });

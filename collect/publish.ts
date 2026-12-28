@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isChecked } from "./check.ts";
 import type { Folder } from "./folder.ts";
+import { locked } from "./lock.ts";
 import { Problem } from "./problem.ts";
 import type { Run } from "./run.ts";
 import type { CatalogEntry } from "./types.ts";
@@ -20,14 +21,18 @@ const WITH_GH = [
 ];
 
 export type Repository = {
-	/** Clones the repository, or brings its hand-made decisions up to date. */
-	prepare(repo: string): Promise<void>;
+	/** Makes a clone of `repo` where there is nothing yet. Never touches a folder that holds something else. */
+	claim(repo: string): Promise<void>;
+	/** Runs `work` in the clone, which has to be of `repo`, while nothing else works in it. */
+	hold<T>(repo: string, work: () => Promise<T>): Promise<T>;
+	/** Brings the hand-made decisions up to date. */
+	prepare(): Promise<void>;
 	/** Puts the published page into the folder where there is none yet: its data is what the next run goes on from. */
 	restore(): Promise<void>;
 	/** The entries of the public page; `null` before the first time. */
 	published(): Promise<CatalogEntry[] | null>;
-	/** Puts the checked page online. Answers `false` when it is online already. */
-	publish(options: { readonly push: boolean }): Promise<boolean>;
+	/** Puts the checked page online at `repo`. Answers `false` when it is online already. */
+	publish(repo: string): Promise<boolean>;
 };
 
 export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Repository {
@@ -52,27 +57,39 @@ export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Re
 		const { code, stdout } = await attempt(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
 		return code === 0 ? stdout.toString("utf8").trim() : null;
 	};
-	const publishedCommit = async () =>
-		(await commitOf(`refs/remotes/origin/${PAGES_BRANCH}`)) ?? (await commitOf(`refs/heads/${PAGES_BRANCH}`));
+	const publishedCommit = () => commitOf(`refs/remotes/origin/${PAGES_BRANCH}`);
+	const requireCloneOf = async (repo: string): Promise<void> => {
+		const { stdout } = await attempt(["config", "--get-regexp", "^remote\\.origin\\.(url|pushurl)$"]);
+		const addresses = stdout.toString("utf8").trim().split("\n");
+		if (!addresses.every((line) => repoAt(line.slice(line.indexOf(" ") + 1)) === repo.toLowerCase()))
+			throw new Problem("folder", folder.root);
+	};
 
 	return {
-		async prepare(repo) {
-			if (!existsSync(join(folder.root, ".git"))) {
-				if (existsSync(folder.root) && readdirSync(folder.root).length > 0)
-					throw new Problem("folder", folder.root);
-				mkdirSync(folder.root, { recursive: true });
-				const address = `https://github.com/${repo}.git`;
-				const { code, stderr } = await run("git", [...WITH_GH, "clone", "--quiet", address, folder.root], {
-					signal,
-				});
-				if (code !== 0) throw new Problem("clone", lastLine(stderr));
-			}
-			const origin = await attempt(["remote", "get-url", "origin"]);
-			const address = origin.stdout.toString("utf8").trim();
-			const isIts = new RegExp(`[/:]${repo.replaceAll(".", "\\.")}(\\.git)?$`, "i").test(address);
-			if (origin.code !== 0 || !isIts) throw new Problem("folder", folder.root);
+		async claim(repo) {
+			if (existsSync(join(folder.root, ".git"))) return;
+			if (existsSync(folder.root) && (!statSync(folder.root).isDirectory() || readdirSync(folder.root).length > 0))
+				throw new Problem("folder", folder.root);
+			mkdirSync(folder.root, { recursive: true });
+			await git(["init", "--quiet", "--initial-branch", CODE_BRANCH]);
+			await git(["remote", "add", "origin", `https://github.com/${repo}.git`]);
+			const { code, stderr } = await attempt(["fetch", "--quiet", "origin"]);
+			if (code === 0) return;
+			rmSync(join(folder.root, ".git"), { recursive: true, force: true });
+			throw new Problem("clone", lastLine(stderr));
+		},
+		async hold(repo, work) {
+			if (!existsSync(join(folder.root, ".git"))) throw new Problem("folder", folder.root);
+			await requireCloneOf(repo);
+			return locked(folder, work);
+		},
+		async prepare() {
+			const branch = await attempt(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+			const isOnMain = branch.stdout.toString("utf8").trim() === CODE_BRANCH;
+			if (!isOnMain || (await git(["status", "--porcelain", "--untracked-files=no"])) !== "")
+				throw new Problem("folder", folder.root);
 			await git(["fetch", "--quiet", "--prune", "origin"]);
-			await git(["merge", "--quiet", "--ff-only", `origin/${CODE_BRANCH}`]);
+			await git(["merge", "--quiet", "--ff-only", `refs/remotes/origin/${CODE_BRANCH}`]);
 		},
 		async restore() {
 			const commit = await publishedCommit();
@@ -88,13 +105,13 @@ export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Re
 				? null
 				: (JSON.parse(await git(["show", `${commit}:data/catalog.json`])) as CatalogEntry[]);
 		},
-		async publish({ push }) {
+		async publish(repo) {
 			if (!isChecked(folder)) throw new Problem("not-checked");
 			freshIndex();
 			await onSite(["add", "--all", "--force", "."]);
 			const tree = await onSite(["write-tree"]);
 			if (!isChecked(folder)) throw new Problem("not-checked");
-			const online = await commitOf(push ? `refs/remotes/origin/${PAGES_BRANCH}` : `refs/heads/${PAGES_BRANCH}`);
+			const online = await publishedCommit();
 			if (online !== null && (await git(["rev-parse", `${online}^{tree}`])) === tree) return false;
 			const commit = await git(["commit-tree", tree, "-m", "chore: update the catalogue"], {
 				GIT_AUTHOR_NAME: AUTHOR.name,
@@ -102,14 +119,22 @@ export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Re
 				GIT_COMMITTER_NAME: AUTHOR.name,
 				GIT_COMMITTER_EMAIL: AUTHOR.email,
 			});
-			await git(["update-ref", `refs/heads/${PAGES_BRANCH}`, commit]);
-			if (!push) return true;
 			const lease = `--force-with-lease=refs/heads/${PAGES_BRANCH}:${online ?? ""}`;
+			await requireCloneOf(repo);
 			await git(["push", "--quiet", lease, "origin", `${commit}:refs/heads/${PAGES_BRANCH}`]);
 			await git(["update-ref", `refs/remotes/origin/${PAGES_BRANCH}`, commit]);
 			return true;
 		},
 	};
+}
+
+/** The repository an address on GitHub names, in lower case; `null` for any other address. */
+function repoAt(address: string): string | null {
+	const at =
+		/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(
+			address,
+		);
+	return at === null ? null : at[1]!.toLowerCase();
 }
 
 const lastLine = (text: string): string => text.trim().split("\n").at(-1) ?? "";

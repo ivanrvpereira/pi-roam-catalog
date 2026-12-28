@@ -5,6 +5,7 @@ export type ProblemKind =
 	| "offline"
 	| "github"
 	| "folder"
+	| "busy"
 	| "clone"
 	| "git"
 	| "not-checked";

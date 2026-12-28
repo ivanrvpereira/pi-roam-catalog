@@ -2,7 +2,16 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import type { Fact } from "../own.ts";
 
-const HELPED = ["signed-out", "program-missing", "rate-limit", "offline", "folder", "not-checked", "cut-off"] as const;
+const HELPED = [
+	"signed-out",
+	"program-missing",
+	"rate-limit",
+	"offline",
+	"folder",
+	"busy",
+	"not-checked",
+	"cut-off",
+] as const;
 
 export function useWords() {
 	const { t, locale } = useMessages(messages);

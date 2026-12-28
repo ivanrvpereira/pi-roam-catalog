@@ -5,10 +5,11 @@ import { readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos } from "./fetch.ts";
-import { type Folder, folderAt, readJson, write, writeList, writeRecords } from "./folder.ts";
+import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
+import { Problem } from "./problem.ts";
 import { type Repository, repositoryAt } from "./publish.ts";
 import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
 import { lookAtTools, type Run, requireTools } from "./run.ts";
@@ -47,6 +48,8 @@ export type Tools = {
 	readonly now: () => Date;
 	/** `null`: no model chosen; what needs one waits. */
 	readonly askModel: AskModel | null;
+	/** Stops a run where it is. */
+	readonly signal?: AbortSignal | undefined;
 };
 
 export function toolsFor(folder: Folder, run: Run, askModel: AskModel | null, signal?: AbortSignal): Tools {
@@ -63,25 +66,35 @@ export function toolsFor(folder: Folder, run: Run, askModel: AskModel | null, si
 		},
 		now: () => new Date(),
 		askModel,
+		signal,
 	};
 }
 
-type RunState = { readonly started: string; readonly done: readonly Stage[]; readonly notes: readonly Failure[] };
+/** `curation`: which hand-made decisions the stages that are done went by. */
+type RunState = {
+	readonly repo: string;
+	readonly started: string;
+	readonly curation: string;
+	readonly done: readonly Stage[];
+	readonly notes: readonly Failure[];
+};
 export type Progress = (stage: Stage, count: number) => void;
 
 export type Updater = {
 	/** Goes on with the run that was cut off, or starts one. */
-	update(repo: string, progress?: Progress, signal?: AbortSignal): Promise<Result>;
+	update(repo: string, progress?: Progress): Promise<Result>;
 	stage(stage: Stage, repo: string, options?: { readonly allowDrop?: boolean }): Promise<Result | null>;
-	publish(push: boolean): Promise<boolean>;
+	publish(repo: string): Promise<boolean>;
 };
 
+/** Stages that don't depend on the hand-made decisions. */
+const ANY_CURATION: readonly Stage[] = ["prepare", "discover"];
 /** A run that was cut off longer ago than this starts from the beginning. */
 const RESUME_WITHIN_MS = 12 * 3_600_000;
 
 export function updaterAt(root: string, tools: Tools): Updater {
 	const folder = folderAt(root);
-	const { gitHub, repository, pictures, askModel } = tools;
+	const { gitHub, repository, pictures, askModel, signal } = tools;
 	const stateFile = folder.work("run.json");
 	const decisionsFile = folder.site("data", "repos.json");
 	const answersFile = folder.site("data", "answers.json");
@@ -89,22 +102,27 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	const answers = () => readJson<Record<string, StoredAnswer>>(answersFile, {});
 	const entries = () => readJson<PicturedEntry[]>(folder.work("entries.json"), []);
 	const gated = () => readJson<Gate>(folder.work("gate.json"), NOTHING_GATED);
-	const state = () => readJson<RunState | null>(stateFile, null) ?? fresh();
-	const fresh = (): RunState => ({ started: tools.now().toISOString(), done: [], notes: [] });
+	const state = () => readJson<RunState | null>(stateFile, null)!;
+	const change = (more: Partial<RunState>) => write(stateFile, JSON.stringify({ ...state(), ...more }));
+	const begin = (repo: string) => {
+		rmSync(folder.work("search"), { recursive: true, force: true });
+		const curation = hash(readCuration(folder));
+		const fresh: RunState = { repo, started: tools.now().toISOString(), curation, done: [], notes: [] };
+		write(stateFile, JSON.stringify(fresh));
+	};
 	const note = (kind: string, about: string) => {
-		const now = state();
-		write(stateFile, JSON.stringify({ ...now, notes: [...now.notes, { kind, about }] }));
+		const { notes } = state();
+		if (!notes.some((each) => each.kind === kind && each.about === about))
+			change({ notes: [...notes, { kind, about }] });
 	};
 
 	const stages: Record<
 		Stage,
 		(repo: string, count: (n: number) => void, allowDrop: boolean) => Promise<Result | null>
 	> = {
-		async prepare(repo) {
-			requireTools(await lookAtTools(tools.run));
-			await repository.prepare(repo);
+		async prepare() {
+			await repository.prepare();
 			await repository.restore();
-			rmSync(folder.work("search"), { recursive: true, force: true });
 			return null;
 		},
 		async discover() {
@@ -204,27 +222,60 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		},
 	};
 
+	/** Goes on with the run that was cut off, by the decisions there are now, or begins one. */
+	const goOn = (repo: string) => {
+		const before = readJson<RunState | null>(stateFile, null);
+		const goesOn =
+			before !== null &&
+			before.repo === repo &&
+			!before.done.includes("check") &&
+			tools.now().getTime() - Date.parse(before.started) < RESUME_WITHIN_MS;
+		const curation = hash(readCuration(folder));
+		if (!goesOn) begin(repo);
+		else if (before.curation !== curation)
+			change({ curation, done: before.done.filter((stage) => ANY_CURATION.includes(stage)) });
+	};
+	const claim = async (repo: string) => {
+		requireTools(await lookAtTools(tools.run, signal));
+		await repository.claim(repo);
+	};
+
 	return {
-		async update(repo, progress = () => {}, signal) {
-			const before = readJson<RunState | null>(stateFile, null);
-			const goesOn =
-				before !== null &&
-				!before.done.includes("check") &&
-				tools.now().getTime() - Date.parse(before.started) < RESUME_WITHIN_MS;
-			if (!goesOn) write(stateFile, JSON.stringify(fresh()));
-			let result: Result | null = null;
-			for (const stage of STAGES) {
-				signal?.throwIfAborted();
-				if (state().done.includes(stage)) continue;
-				progress(stage, 0);
-				result = await stages[stage](repo, (n) => progress(stage, n), false);
-				const now = state();
-				write(stateFile, JSON.stringify({ ...now, done: [...now.done, stage] }));
-			}
-			return result!;
+		async update(repo, progress = () => {}) {
+			progress("prepare", 0);
+			await claim(repo);
+			return repository.hold(repo, async () => {
+				await stages.prepare(repo, () => {}, false);
+				goOn(repo);
+				let result: Result | null = null;
+				for (const stage of STAGES.slice(1)) {
+					signal?.throwIfAborted();
+					if (state().done.includes(stage)) continue;
+					progress(stage, 0);
+					result = await stages[stage](repo, (n) => progress(stage, n), false);
+					signal?.throwIfAborted();
+					change({ done: [...state().done, stage] });
+				}
+				return result!;
+			});
 		},
-		stage: (stage, repo, { allowDrop = false } = {}) => stages[stage](repo, () => {}, allowDrop),
-		publish: (push) => repository.publish({ push }),
+		async stage(stage, repo, { allowDrop = false } = {}) {
+			if (stage === "prepare") await claim(repo);
+			return repository.hold(repo, async () => {
+				if (stage === "prepare") {
+					await stages.prepare(repo, () => {}, allowDrop);
+					begin(repo);
+					return null;
+				}
+				if (readJson<RunState | null>(stateFile, null)?.repo !== repo) begin(repo);
+				return stages[stage](repo, () => {}, allowDrop);
+			});
+		},
+		publish: (repo) =>
+			repository.hold(repo, async () => {
+				if (readJson<RunState | null>(stateFile, null)?.repo !== repo) throw new Problem("not-checked");
+				return repository.publish(repo);
+			}),
 	};
 }
 

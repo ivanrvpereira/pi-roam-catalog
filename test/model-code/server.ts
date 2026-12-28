@@ -3,7 +3,12 @@ import type { ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { type AssistantMessage, createAssistantMessageEventStream } from "@earendil-works/pi-roam/v1/server";
 import { ModelProviderTypes } from "@earendil-works/pi-roam/v1/server/providers";
 
-export type SeenRequest = { readonly model: string; readonly key: string | undefined; readonly messages: unknown };
+export type SeenRequest = {
+	readonly model: string;
+	readonly key: string | undefined;
+	/** All that went to the model, tools too if it got any. */
+	readonly context: { readonly messages: readonly { readonly role: string }[] };
+};
 
 /** What this model was asked, for the test in the same process. */
 const seen: SeenRequest[] = [];
@@ -20,8 +25,9 @@ const provider = {
 	name: "Faux",
 	auth: {},
 	getModels: () => [],
-	streamSimple: (model, { messages }, options) => {
-		seen.push({ model: model.id, key: options?.apiKey, messages });
+	streamSimple: (model, context, options) => {
+		const { messages } = context;
+		seen.push({ model: model.id, key: options?.apiKey, context });
 		const asked = messages.findLast(({ role }) => role === "user")!.content;
 		const text = answerTo(
 			typeof asked === "string" ? asked : asked.map((part) => ("text" in part ? part.text : "")).join(""),

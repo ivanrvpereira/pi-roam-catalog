@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Folder, folderAt, write } from "../collect/folder.ts";
@@ -139,6 +140,8 @@ export function world(...repos: Repo[]): World {
 			run: async () => ({ code: 0, stdout: Buffer.from(""), stderr: "" }),
 			gitHub,
 			repository: {
+				claim: async () => {},
+				hold: async (_repo, work) => work(),
 				prepare: async () => {},
 				restore: async () => {},
 				published: async () => null,
@@ -166,3 +169,57 @@ export const readCatalog = ({ folder }: World) =>
 	JSON.parse(
 		readFileSync(folder.site("data", "catalog.json"), "utf8"),
 	) as import("../collect/types.ts").CatalogEntry[];
+
+const git = (folder: string, ...args: string[]): string =>
+	execFileSync("git", ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-C", folder, ...args], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+	}).trim();
+
+export type LocalGitHub = {
+	readonly place: string;
+	/** Where `repo` lies. */
+	at(repo: string): string;
+	/** Makes `repo` with the page and the files given on its main branch, or changes these files there. */
+	push(repo: string, files?: Readonly<Record<string, string>>): void;
+	readonly git: typeof git;
+	close(): void;
+};
+
+/** Repositories of this machine that git finds at `https://github.com/`, for everything this process runs. */
+export function localGitHub(): LocalGitHub {
+	const place = realpathSync(mkdtempSync(join(tmpdir(), "catalog-github-")));
+	const env = {
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_COUNT: "1",
+		GIT_CONFIG_KEY_0: `url.${place}/.insteadOf`,
+		GIT_CONFIG_VALUE_0: "https://github.com/",
+	};
+	const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
+	Object.assign(process.env, env);
+	const at = (repo: string) => join(place, `${repo}.git`);
+	return {
+		place,
+		at,
+		git,
+		push(repo, files = {}) {
+			const copy = join(place, "copies", repo);
+			mkdirSync(copy, { recursive: true });
+			mkdirSync(at(repo), { recursive: true });
+			git(copy, "init", "--quiet", "--initial-branch", "main");
+			git(at(repo), "init", "--quiet", "--bare", "--initial-branch", "main");
+			cpSync(PAGE, join(copy, "page"), { recursive: true });
+			for (const [path, text] of Object.entries({ ".gitignore": "site/\nwork/\n", ...files }))
+				write(join(copy, path), text);
+			git(copy, "add", "--all");
+			git(copy, "commit", "--quiet", "--message", "Change");
+			git(copy, "push", "--quiet", at(repo), "main");
+		},
+		close() {
+			for (const [name, value] of Object.entries(before))
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			rmSync(place, { recursive: true, force: true });
+		},
+	};
+}

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
+import { REPO_NAME } from "./discover.ts";
 import { folderAt } from "./folder.ts";
 import { Problem } from "./problem.ts";
 import { runProgram } from "./run.ts";
 import { STAGES, type Stage, toolsFor, updaterAt } from "./update.ts";
 
-const USAGE = `Usage: node collect/cli.ts <command> --folder <working copy> [--repo <owner/name>]
+const USAGE = `Usage: node collect/cli.ts <command> --repo <owner/name> [--folder <working copy>]
 
   update       every stage in order; goes on where a run was cut off
-  publish      put the checked page online (--local: only make the gh-pages commit)
+  publish      put the checked page online
 
   Stages: ${STAGES.join(", ")}
 
@@ -20,7 +21,6 @@ const { values, positionals } = parseArgs({
 	options: {
 		folder: { type: "string", default: "." },
 		repo: { type: "string", default: "" },
-		local: { type: "boolean", default: false },
 		"allow-drop": { type: "boolean", default: false },
 	},
 });
@@ -29,8 +29,11 @@ const folder = folderAt(values.folder);
 const updater = updaterAt(folder.root, toolsFor(folder, runProgram, null));
 
 try {
-	if (command === "publish") {
-		console.log((await updater.publish(!values.local)) ? "published" : "nothing new to publish");
+	if (!REPO_NAME.test(values.repo)) {
+		console.error(USAGE);
+		process.exitCode = 2;
+	} else if (command === "publish") {
+		console.log((await updater.publish(values.repo)) ? "published" : "nothing new to publish");
 	} else if (command === "update" || (STAGES as readonly string[]).includes(command)) {
 		const result =
 			command === "update"

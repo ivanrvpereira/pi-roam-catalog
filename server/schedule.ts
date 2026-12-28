@@ -46,14 +46,15 @@ export type Plan = Daily & { readonly paused: boolean; readonly repo: string; re
 
 /**
  * What the clock asks for: whether to start a run, and up to which moment runs are dealt with now. However many
- * moments passed while Pi was down, they ask for one run. One that comes while a run is on is dealt with by that run.
+ * moments passed while Pi was down, they ask for one run. One that comes during an update is dealt with by it, one
+ * that comes while the page is being published waits until that is over.
  */
 export function due(
 	plan: Plan,
 	now: number,
-	isRunning: boolean,
+	running: "update" | "publish" | null,
 ): { readonly start: boolean; readonly handled: number } {
 	const last = lastMoment(plan, now);
-	if (last <= plan.handled) return { start: false, handled: plan.handled };
-	return { start: !plan.paused && plan.repo !== "" && !isRunning, handled: last };
+	if (last <= plan.handled || running === "publish") return { start: false, handled: plan.handled };
+	return { start: !plan.paused && plan.repo !== "" && running === null, handled: last };
 }

@@ -77,7 +77,7 @@ type NpmAnswer = {
 
 /** GitHub gives at most this many results of one search. */
 const SEARCH_MAX = 1000;
-const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
+export const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
 const DAY_MS = 86_400_000;
 
 export type Discovery = {

@@ -105,7 +105,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 			run: async ({ does }, ctx): Promise<RunResult> => {
 				const { settings, last } = kept.value;
 				const signal = ctx.abortSignal;
-				const { model, repo, folder, publishing } = settings;
+				const { model, repo, folder } = settings;
 				const collected = toolsFor(folderAt(folder), runProgram, model && askerFor(model, ctx), signal);
 				const updater = updaterAt(folder, collected);
 				let report = does === "publish" ? (last?.report ?? null) : null;
@@ -118,12 +118,14 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 									persistence: { kind: "deferred" },
 								})
 								.catch(() => {});
-						const result = await updater.update(repo, progress, signal);
+						const result = await updater.update(repo, progress);
 						report = reportOf(result);
 						if (result.failures.length > 0) return { outcome: "refused", problem: null, report };
-						if (!publishing) return { outcome: "ready", problem: null, report };
+						const now = kept.value.settings;
+						if (!now.publishing || now.repo !== repo || now.folder !== folder)
+							return { outcome: "ready", problem: null, report };
 					}
-					return { outcome: (await updater.publish(true)) ? "published" : "same", problem: null, report };
+					return { outcome: (await updater.publish(repo)) ? "published" : "same", problem: null, report };
 				} catch (error) {
 					signal?.throwIfAborted();
 					if (!(error instanceof Problem)) reportError("catalog: a run", error, ctx);
@@ -164,8 +166,9 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 			tick: async (ctx) => {
 				const now = Date.now();
 				const { settings, paused, handled } = kept.value;
-				const isRunning = runs.running.value.length > 0;
-				const plan = due({ ...settings, paused, handled: handled === 0 ? now : handled }, now, isRunning);
+			const [run] = runs.running.value;
+			const running = run === undefined ? null : run.phase === "blocked" ? "update" : run.args.does;
+					const plan = due({ ...settings, paused, handled: handled === 0 ? now : handled }, now, running);
 				if (plan.handled === handled) return null;
 				await self.tx(async (tx) => {
 					(await tx.draft(kept)).handled = plan.handled as EpochMs;
