@@ -1,0 +1,366 @@
+335g/pi-roam-plugins#plugins/bytheway	g335g.bytheway	By the way	0	side chat,fork,btw,read-only
+335g/pi-roam-plugins#plugins/todo	g335g.todo	Todo	0	todo,tasks,notes,agent tools
+Adolanium/pi-roam-mothlight#	mothlight.dither	Mothlight	0	theme,dither,moon,dark mode,retro
+AfzalivE/pi-roam-plugins#plugins/branch-prs	afzal.branch-prs	Branch PRs	0	pull requests,github,stacked branches,gh
+AfzalivE/pi-roam-plugins#plugins/open-in	afzal.open-in	Open in	0	open in editor,finder,worktree,macos
+AfzalivE/pi-roam-plugins#plugins/projects	afzal.projects	Projects	0	coordinator,threads,parallel agents,worktrees,projects
+AlucarDWeb/pi-tern-look#	ferdinando.tern-look	Tern look	0	theme,tern,fonts,transparency,motion
+AmineMerad/pi-voice-roam#	amine.voice	Voice	1	dictation,whisper,speech-to-text,voice,local
+AngelGarzaDev/Pirome#plugins/github	pirome.github	GitHub	0	github,pull requests,git push,token,approval
+AngelGarzaDev/Pirome#plugins/hands-free	pirome.hands-free	Hands-free	0	voice,dictation,read aloud,hands-free,tts
+AngelGarzaDev/Pirome#plugins/pulse	pirome.pulse	Pulse	0	notifications,alerts,toasts,blocked sessions
+AngelGarzaDev/Pirome#plugins/schedules	pirome.schedules	Schedules	0	cron,scheduler,reminders,recurring prompts
+AshikNesin/pi-roam-rocket#	rocket	Rocket	4	coordinator,threads,multi-agent,github,projects
+CtrlVGustavo/pi-roam-notif-bell#	gdcv.session-bell	Pi Roam Notif Bell	0	notifications,linux,notify-send,alerts
+DDDMUC/any-free-search#	local.free-search	Free Search	0	web search,fetch,academic,duckduckgo,chinese
+Destiner/pi-roam-codex#	destiner.codex-ui	Codex UI	6	codex,interface,sidebar,composer,theme
+Diffuzmetall/pi-roam-hindsight#	ubuntu.hindsight	Hindsight memory	0	memory,hindsight,recall,long-term memory
+DrOlu/hyp-aesthetic#	hyp.aesthetic	Atelier	0	theme,openship,gellix,project tags,sidebar
+Eldadkro/roam-web-search#	eldad.web-search	Web Search	0	web search,page fetch,exa,duckduckgo,sources
+EstebanForge/pi-roam-desktop#	pi-roam-desktop	Pi Roam Desktop	0	desktop app,tailscale,tauri,remote access,privacy
+EstebanForge/pi-roam-mobile#	pi-roam-mobile	Pi Roam Mobile	0	android,ios,mobile app,tailscale,privacy
+EstebanForge/pi-roam-plugins#plugins/agentmemory	estebanforge.agentmemory	Agent Memory	2	memory,recall,agentmemory,cross-session
+EstebanForge/pi-roam-plugins#plugins/ask-peer	estebanforge.askpeer	Ask Peer	2	delegation,claude code,codex,antigravity,subagents
+EstebanForge/pi-roam-plugins#plugins/atlassian-me	estebanforge.atlassianme	Atlassian	2	jira,confluence,atlassian,sprints,issues
+EstebanForge/pi-roam-plugins#plugins/claude-provider	estebanforge.claudeprovider	Claude	2	claude,claude code,subscription,model provider,acp
+EstebanForge/pi-roam-plugins#plugins/git-me	estebanforge.gitme	Git Me	2	git,github,pull requests,gh cli,approval
+EstebanForge/pi-roam-plugins#plugins/observational-memory	estebanforge.observationalmemory	Observational Memory	2	memory,compaction,long sessions,recall
+EstebanForge/pi-roam-plugins#plugins/redact-secrets	estebanforge.redactsecrets	Redact Secrets	2	redaction,secrets,pii,api keys
+EstebanForge/pi-roam-plugins#plugins/slack-me	estebanforge.slackme	Slack	2	slack,messaging,approval,dms
+EstebanForge/pi-roam-plugins#plugins/theme-catppuccin-mocha	estebanforge.themecatppuccinmocha	Theme: Catppuccin Mocha	2	catppuccin,dark theme,colors
+EstebanForge/pi-roam-plugins#plugins/todos	estebanforge.todos	Todos	2	todos,task list,dependencies,planning
+EstebanForge/pi-roam-plugins#plugins/web-providers	estebanforge.webproviders	Web Providers	2	web search,exa,brave,research
+EyKettle/pi-roam-tracing#	tracing	Pi Roam Tracing	0	todos,goals,progress,subagents
+FasalZein/pi-roam-arc#arcs	tothemoon.arcs	Arcs	0	theme,wallpaper,glass,dark mode,context ring
+FasalZein/pi-roam-arc#safety	tothemoon.safety	Safety	0	guardrails,secrets,redaction,command blocking
+FasalZein/pi-roam-arc#usage	tothemoon.usage	Usage limits	0	quota,limits,claude,codex,cliproxyapi
+Firerer/pi-roam-dictation#	roamdictation.local	Pi Roam Dictation	0	dictation,speech to text,voice,qwen3,local
+HazAT/pi-roam-plugins#plugins/claude-code	ultimate.claude-code	Claude Code	16	claude,claude code,provider,subscription
+IliaFF/my_pi_roam#plugins/codex-search	my-pi-roam.codex-search	Codex Web Search	0	web search,codex,openai,agent tool
+IliaFF/my_pi_roam#plugins/host-load	local.hostload	Host Load	0	cpu,memory,gpu,host monitor
+IliaFF/my_pi_roam#plugins/watchdogs	local.watchdogs	Watchdogs	0	timers,cron,schedules,triggers
+IsroilovA/pi-roam-pager#	aisroilov.pager	Pager	0	notifications,push,mobile,alerts
+JLDynamics/intelligent-ui-plugin#	kai.intelligent-ui	Intelligent UI	0	widgets,interactive ui,inline,sandbox
+JohnnyTheTank/pi-offload#roam	offload.tasks	Offload	2	subagents,delegation,background tasks,worktrees
+JupiterD/pi-roam-mcp-better#	jupiterd.mcpbetter	MCP Better	0	mcp,claude code,code mode,servers
+Kadomis/pi-roam-speak-to-window#	syzygy.speak-to-window	Speak to Window	0	dictation,voice,gemini,macos
+KonstantinPakulev/voice-dictation#	voice-dictation	Voice dictation	0	dictation,whisper,speech-to-text,speaches,microphone
+LJimmy9/agent-extensions#pi-roam/container	jl.container	Container	0	podman,container,sandbox,linux
+LJimmy9/agent-extensions#pi-roam/neovim	jl.neovim	Neovim	0	neovim,editor,vim,files
+Lightbridge-KS/pi-soft-ui#	kittipos.soft-ui	Soft UI	1	theme,ui,composer,model picker,sidebar
+LittleJianCH/pi-nvim#	pinvim.editor	Neovim	1	neovim,editor,ssh,remote,config sync
+M12REDX/pi-task-board#	kagi.task-board	任务看板	0	task board,kanban,sessions,cost,agent tasks
+MINTY1st/pi-roam-quota-bar#	minty.quota-bar	Quota Bar	0	quota,claude,codex,gemini,antigravity
+MINTY1st/pi-roam-work-hub#	minty.work-hub	Work Hub	1	kanban,approvals,pipelines,decision log,projects
+Mayhopar/i-need-to-pi#facelift	local.facelift	Facelift	27	theme,dark mode,light mode,colors
+Mayhopar/i-need-to-pi#framelift	local.frame	Framelift	27	theme,paradev,sidebar,tabs,side panel
+Mayhopar/i-need-to-pi#limits	local.limits	Limits	27	limits,quota,claude,codex,sidebar
+Mayhopar/i-need-to-pi#pipeline	local.pipeline	Pipeline	27	pipeline,subagents,worktrees,progress,side panel
+Mayhopar/i-need-to-pi#tasks	local.tasks	Tasks	27	task board,kanban,agent tools,todos
+Mt1Gr/agents-native-slopware#pi-roam/plugins/worktrees	mtgr.worktrees	Worktrees	0	git,worktrees,isolation,branches
+Narwhai/pi-roam-themes#	roman.themes	Themes	0	themes,color palette,flexoki,dark mode
+PedroKlein/pi-roam-plugins#plugins/adhd	pedroklein.adhd	ADHD	0	todo,notes,side chat,focus,capture
+PedroKlein/pi-roam-plugins#plugins/away	pedroklein.away	Away	0	notifications,macos,keep awake,alerts
+PedroKlein/pi-roam-plugins#plugins/guard	pedroklein.guard	Guard	0	permissions,guardrails,approval,secrets,commands
+PedroKlein/pi-roam-plugins#plugins/places	pedroklein.places	Profiles and Workstreams	0	workstreams,profiles,multi-repo,memory,config
+PedroKlein/pi-roam-plugins#plugins/plan	pedroklein.plan	Plan	0	plan,steps,todo,collaboration
+PedroKlein/pi-roam-plugins#plugins/themes	pedroklein.themes	Themes	0	themes,colours,themes cli,terminal
+PedroKlein/pi-roam-plugins#plugins/tree	pedroklein.tree	Tree	0	branching,conversation tree,history,worktree
+PepijnSenders/pi-roam-plugins#connectors	atlas.connectors	Slack and Gmail	0	slack,gmail,mcp,email
+PepijnSenders/pi-roam-plugins#github	atlas.github	GitHub	0	github,pull requests,ci checks,gh
+PepijnSenders/pi-roam-plugins#schedule	atlas.schedule	Schedule	0	scheduled tasks,cron,unattended,timer
+PepijnSenders/pi-roam-plugins#voice	atlas.voice	Voice	0	dictation,voice input,speech to text
+PepijnSenders/pi-roam-plugins#worktrees	atlas.worktrees	Worktrees	0	worktrees,git,branches,isolation
+PosvdM/pi-roam-web-search#	posvdm.web-search	Provider Web Search / 供应商搜索	0	web search,url fetch,gemini,anthropic,openai
+QuangThai/pi-roam-slack#	piroam.slack	Slack	0	slack,bot,socket mode,team chat
+QuangThai/pi-roam-theme#	quangthai.theme	Inkwell	3	theme,palettes,dark mode,find in file,sidebar
+ShawnRong/pi-roam-workbench#	workbench	Workbench	1	kanban,tasks,adr,rex,coding agents
+Soleone/pi-roam-tasks#	soleone.tasks	Tasks	0	tasks,todo,composer,desktop app
+SteVwonder/pi-inflight#	node.inflight	In flight	0	checklist,progress,subagents,todo
+T3-Venture-Labs-Limited/pi-roam-plugins#automations	superdao.automations	Automations	37	schedule,cron,webhooks,file watcher,triggers
+T3-Venture-Labs-Limited/pi-roam-plugins#fnox-secrets	superdao.secrets	Secrets	37	secrets,api keys,fnox,encryption
+T3-Venture-Labs-Limited/pi-roam-plugins#journal	superdao.journal	Journal	37	journal,obsidian,habits,markdown
+T3-Venture-Labs-Limited/pi-roam-plugins#needs-you	superdao.needs-you	Inbox and Content	37	gmail,beeper,typefully,reply drafts,social posts
+T3-Venture-Labs-Limited/pi-roam-plugins#omarchy-theme	superdao.omarchy-theme	Omarchy theme	37	omarchy,linux,theme,colors
+T3-Venture-Labs-Limited/pi-roam-plugins#vault-memory	superdao.vault-memory	Memory in your vault	37	memory,obsidian,markdown,openrouter
+Wpelletier01/my-pi#calendar	acme.calendar	Calendar	0	calendar,events,obsidian,vault
+Wpelletier01/my-pi#gruvbox	acme.gruvbox	Gruvbox	0	gruvbox,theme,dark mode,light mode
+Wpelletier01/my-pi#hindsight	acme.hindsight	Hindsight memory	0	hindsight,memory,recall,self-hosted
+Wpelletier01/my-pi#kanban	acme.kanban	Kanban	0	kanban,board,cards,agent tools
+Wpelletier01/my-pi#markdown-viewer	acme.markdown-viewer	Markdown viewer	0	markdown,obsidian,editor,vault,live preview
+Yoliani/pi-roam-stack#plugins/pi-roam-automations	edgardo.automations	Automations	0	scheduled tasks,cron,reminders,recurring
+Yoliani/pi-roam-stack#plugins/pi-roam-checklist	edgardo.checklist	Checklist	0	checklist,todo,progress,plan
+Yoliani/pi-roam-stack#plugins/pi-roam-claude-code	edgardo.claudecode	Claude Code	0	claude,subscription,provider,claude code
+Yoliani/pi-roam-stack#plugins/pi-roam-harnesses	edgardo.harnesses	Agent harnesses	0	claude code,codex,opencode,antigravity,subagents
+Yoliani/pi-roam-stack#plugins/pi-roam-live-voice	edgardo.voice	Pi Roam Live Voice	0	voice,dictation,speech,realtime
+Yoliani/pi-roam-stack#plugins/pi-roam-pull-requests	edgardo.pulls	Pull requests	0	github,pull requests,ci checks,code review
+Yoliani/pi-roam-stack#plugins/pi-roam-secrets	edgardo.secrets	Secrets	0	secrets,api keys,vault,environment variables
+Yoliani/pi-roam-stack#plugins/pi-roam-usage	edgardo.usage	Usage	0	usage,quota,rate limits,claude,codex
+a7744hsc/pi-roam-copilot-search#	a7744hsc.copilot-search	Copilot web search	0	web search,copilot,page fetch,github
+aminvakil/pi-roam-telegram#	aminvakil.telegram	Telegram	1	telegram,bot,group chat,messaging
+arnim/pi-roam-session-breakdown#	arnim.session-breakdown	Session Breakdown	2	token usage,calendar,statistics,models
+awesamarth/pi-roam-usage#	awesamarth.usage	Plan usage	0	quota,claude,codex,deepseek,limits
+badlogic/pi-roam-automation#	badlogic.automation	Automation	28	schedule,timer,reminders,cron
+badlogic/pi-roam-gondolin#	badlogic.gondolin	Gondolin sandboxes	36	sandbox,microvm,gondolin,isolation,secrets
+badlogic/pi-roam-voice#	badlogic.voice	Voice mode	13	voice,speech-to-text,text-to-speech,dictation
+bestdonger/pi-roam-aurora-glass#	bestdonger.aurora-glass	Aurora Glass	0	theme,glass,aurora,dark mode
+bobrossthepainter/pi-roam-k8s#	pi-roam-k8s	pi-roam-k8s	0	docker,kubernetes,helm,self-hosting
+bogdan-nicaa/project-hub#	bogdannicaa.projecthub	Project Hub	0	project board,kanban,plan,decisions
+boxd-sh/boxd-pi-roam#	boxd.machines	boxd machines	4	cloud vm,boxd,sandbox,preview
+brettinternet/pi-roam-plugins#plugins/memory	brettinternet.memory	Memory	1	memory,notes,recall,long-term
+btcjon/pi-roam-plugins#plugins/theme	btcjon.theme	Obsidian Theme	0	theme,dark mode,light mode,css
+btcjon/pi-roam-plugins#plugins/work	btcjon.work	Work Board	0	kanban,work items,review,board
+chrisbyboston/pi-roam-plugins#plugins/dictation	chrisbyboston.dictation	Voice Dictation	0	dictation,speech-to-text,microphone,voice,self-hosted
+claudejaune/OmaRoam#omaroam-themes	omaroam.themes	OmaThemes	0	themes,omarchy,dark mode,colours
+clothespin/pi-codemode-haskell#	clothespin.haskell	Haskell codemode for Pi	0	codemode,haskell,sandbox,tool calls
+codewiresh/pi-roam-codewire#	codewire.environments	Codewire	0	sandbox,vm,cloud,preview,codewire
+crpier/pi-roam-plugins#calendar	raccoon.calendar	Google Calendar	0	google calendar,events,scheduling,oauth
+crpier/pi-roam-plugins#gmail	raccoon.gmail	Gmail	0	gmail,email,drafts,labels
+crpier/pi-roam-plugins#health-connect/alerts/plugin	raccoon.alerts	Capture notifications	0	alerts,incidents,health connect,monitoring
+crpier/pi-roam-plugins#macchiato	crpier.macchiato	Catppuccin Macchiato	0	catppuccin,macchiato,dark theme,colors
+crpier/pi-roam-plugins#notifications	crpier.notifications	Notifications	0	sound,alerts,notifications,answers
+crpier/pi-roam-plugins#scheduler	crpier.scheduler	Scheduler	0	scheduler,cron,reminders,recurring,prompts
+crpier/pi-roam-plugins#web-tools	crpier.web-tools	Web search and fetch	0	web search,web fetch,exa,tavily,jina
+crpier/pi-roam-plugins#worktrees	crpier.worktrees	Worktrees	0	git,worktrees,branch review,instructions
+crpier/pi-roam-raccoon#	raccoon.knowledge	Raccoon	0	memory,wiki,knowledge,dreaming,automations
+cubicle-hq/pi-roam-cubicle#	cubicle.boxes	Cubicle	11	sandbox,vm,ssh,preview,cubicle
+damnever/pi-roam-tailscale#	damnever.tailscale	Share via Tailscale	0	tailscale,remote access,sharing,qr sign-in
+damtzi/pi-roam-ink-meridian#	damitzi.ink-meridian	Ink Meridian	0	dark theme,ink meridian,paper mono,font
+damtzi/pi-roam-todo#	damitzi.todo	To do	0	todo,notes,sidebar,start session
+danieroux/pi-roam-kagi-search#	kagi	Kagi	0	kagi,web search,extract,api key
+dbachelder/pi-roam-automation#	dbachelder.automation	Automation	1	schedule,cron,reminders,gates,timers
+dbachelder/pi-roam-threads#	dbachelder.threads	Threads	57	sidebar,inbox,snooze,pull requests,grouping
+diegopetrucci/pi-roam-plugins#plugins/code-reviewer	code-reviewer	Code reviewer	1	code review,subagent,second model,pull requests
+diegopetrucci/pi-roam-plugins#plugins/notify	notify	Notify	1	notifications,ntfy,sound,phone alerts
+diegopetrucci/pi-roam-plugins#plugins/scheduler	scheduler	Scheduler	1	schedule,cron,recurring prompts
+dielect/pi-roam-railway#plugin	railway.public-domain	Railway public domain	0	railway,docker,self-hosting,remote access
+doitian/pi-roam-plugins#plugins/pi-ai-usage	ian.ai-usage	AI usage	0	quota,limits,credits,claude,codex
+doitian/pi-roam-plugins#plugins/pi-dotjam	ian.dotjam	DotJam	0	pixel art,drawing,ulanzi tc002,collaboration
+doitian/pi-roam-plugins#plugins/pi-pr-queue	ian.prqueue	PR Queue	0	github,pull requests,jira,review queue,ci
+domvox/pi-roam-theme-manager#	local.prism	Theme Manager	0	themes,colors,fonts,polish
+domvox/treefirst#worktrees	domko.worktrees	Worktrees	0	worktrees,git,isolation,guardrails,pull requests
+dontpanicv/pi-plugins#credentials	vojtech.credentials	Credentials	0	credentials,secrets,tokens,vault
+dontpanicv/pi-plugins#glass	vojtech.glass	Glass	0	theme,glass,dark mode,sidebar
+dontpanicv/pi-plugins#memory	vojtech.memory	Memory	0	memory,notes,markdown,claude
+dontpanicv/pi-plugins#pipes-ci	vojtech.pipesci	Pipes CI	0	ci,github actions,gh,pipes
+dontpanicv/pi-plugins#spaces	vojtech.spaces	Spaces	0	coordinator,threads,multi-agent,worktrees,orchestration
+drewinglis/pi-roam-otel#	drewinglis.otel	OpenTelemetry metrics	0	opentelemetry,prometheus,metrics,tokens,cost
+drewpayment/pi-roam-tailscale#	drewpayment.tailscale	Tailscale	0	tailscale,remote access,phone,https
+dz-mykolas/pi-web-compass#	compass.web	Web Compass	0	web search,research,exa,tavily,firecrawl
+edikabe/pi-roam-lmstudio#	edikabe.lmstudio	LM Studio	0	lm studio,local models,load,memory
+edikabe/pi-roam-tasks#	edikabe.tasks	Tasks	0	kanban,todo,board,tasks
+enkelm/pi-roam-tailnet#	enkelm.tailnet	Tailnet	1	tailscale,tailnet,ssh,port forwarding,sso
+enkelm/rex-pi-roam#	rex-pi-roam	rex-pi-roam	0	rex,terminal client,tui,neovim
+ethanolivertroy/pi-roam-plugins#plugins/drawio	troy.drawio	draw.io	2	drawio,diagrams,architecture,editor
+fallow-rs/fallow-roam#	fallow.commons	Fallow Commons	0	conflicts,worktrees,parallel sessions,typescript,fallow
+fbraza/amp-for-pi#plugins/amp-look	fbraza.amp-look	Amp look	1	amp,theme,icons,catppuccin,fonts
+fmeiraf/pi-roam-session-kit#	fmeira.panefocus	Session Kit	0	session tabs,sidebar,project colors,naming,multiple chats
+forge-z/pi-roam-apps#plugins/ask	forge.ask	Pi Ask	30	questions,choices,clarification,telegram
+forge-z/pi-roam-apps#plugins/exa	forge.exa	Exa	30	exa,web search,research,websets
+forge-z/pi-roam-apps#plugins/memory	forge.memory	Pi Memory	30	memory,notes,notebook,bm25
+forge-z/pi-roam-apps#plugins/proactive	forge.proactive	Pi Proactive	30	follow-ups,deadlines,reminders,telegram
+forge-z/pi-roam-apps#plugins/scheduler	forge.scheduler	Pi Scheduler	30	reminders,cron,scheduling,telegram
+forge-z/pi-roam-apps#plugins/telegram	forge.telegram	Pi Telegram	30	telegram,bot,mobile,chat
+forge-z/pi-roam-apps#plugins/voice	forge.voice	Pi Voice	30	voice,dictation,transcription,text-to-speech
+forge-z/pi-roam-docker#	pi-roam-docker	Pi Roam Docker	0	docker,coolify,self-hosting,compose
+frostyard/roam-incus#	bjk.incus	Incus instances	1	incus,containers,virtual machines,sandbox
+fu5ha/pi-roam-web-access#	fu5ha.web-access	Web access	0	web search,fetch,exa,research
+gefersonhess/pi-roam-plugins#plugins/vim	gefersonhess.vim	Vim	0	vim,keyboard,shortcuts,which-key
+geminixiang/pi-roam-plugins#plugins/pi-roam-acp	geminixiang.acp	ACP agents	1	acp,claude code,codex,antigravity,agents
+geminixiang/pi-roam-plugins#plugins/pi-roam-background-tasks	geminixiang.background	Background Tasks	1	background tasks,bash,pull requests,notifications
+geminixiang/pi-roam-plugins#plugins/pi-roam-inbox	geminixiang.inbox	Inbox	1	inbox,github,mail,mgrd,triage
+geminixiang/pi-roam-plugins#plugins/pi-roam-mochi	geminixiang.mochi	Mochi	1	theme,dark mode,touch,mobile,outline
+geminixiang/pi-roam-plugins#plugins/pi-roam-web-search	geminixiang.websearch	Web Search	1	web search,cliproxyapi,agent tool
+geronimi73/pi-roam-ds-tools#	geronimo.deepseek-web	DeepSeek Web	0	web search,web fetch,deepseek,markdown
+globo-gobo-99/bottle-obsidian#	bottle.obsidian	Bottle-Obsidian	0	obsidian,notes,context,handoff
+globo-gobo-99/bottle-voice#	bottle.voice	Bottle-Voice	0	voice,dictation,tts,elevenlabs,mobile
+grigio/donsetch-pi-roam#	donsetch.tools	DonSeTch Tools	1	web search,web fetch,crawl,screenshot,donsetch
+grigio/pi-roam-sandbox#	pi-roam-sandbox	pi-roam-sandbox	8	podman,sandbox,local models,linux
+gvkhosla/pim#	khosla.ios	Pim	1	iphone,ios app,mobile,remote,tailscale
+hashnbash/pi-roam#extensions/owl	hashnbash.pi-roam-owl	Pi Roam Owl	0	night owl,theme,sidebar,projects,shortcuts
+haytham818/pi-roam-plugins#packages/roam-secrets	roam.secrets	Roam Secrets	1	secrets,vault,api keys,redaction
+haytham818/pi-roam-plugins#packages/roam-websearch	roam.websearch	Roam Web Search	1	web search,exa,tavily
+henn1001/pi-roam-stuff#packages/automation	henn1001.automation	Automation	0	schedules,cron,timers,automation,idle
+heyhuynhgiabuu/pi-roam-bots#	work.bots	Bots	0	voice,bots,dictation,mascots,vietnamese
+heyhuynhgiabuu/pi-roam-theme#	work.theme	Themes	0	themes,wallpaper,colors,dark mode
+idle-builders/pi-roam-t3#	idle.t3	T3 Code connector	0	t3 code,codex,claude code,server api
+igouss/pi-roam-accounts#	igouss.accounts	External Accounts	0	accounts,tailscale,identity,guest invites,access control
+irfansofyana/my-pi-roam#plugins/automations	automations	Automations	0	schedule,cron,webhook,prompts,guardrails
+irfansofyana/my-pi-roam#plugins/kanban	kanban	Kanban	0	kanban,cards,agents,worktree,board
+irfansofyana/my-pi-roam#plugins/memory	memory	Memory	0	memory,preferences,review,prompt
+irfansofyana/my-pi-roam#plugins/todos	todos	Todos	0	todos,checklist,progress,agent tool
+irfansofyana/my-pi-roam#plugins/web-tools	web-tools	Web tools	0	web search,web fetch,tavily,exa
+itsaxon/pi-roam-tailscale#	itsaxon.tailscale	Tailscale	3	tailscale,port forwarding,https,self-hosted,remote access
+jal-co/pi-roam-stuff#plugins/alerts	jalco.alerts	Desktop alerts	0	notifications,macos,alerts,ssh
+jal-co/pi-roam-stuff#plugins/command	jalco.command	Command	0	linear,kanban,worktrees,coordinator,inbox
+jal-co/pi-roam-stuff#plugins/hide-secrets	jalco.hide-secrets	Hide secrets	0	secrets,redaction,api keys,privacy
+jal-co/pi-roam-stuff#plugins/jalco-roam-git	jalco.roam-git	Roam Git	0	github,pull requests,code review,diffs,ci checks
+jal-co/pi-roam-stuff#plugins/jalco-sidebar	jalco.sidebar	jalco-sidebar	0	sidebar,repositories,pull requests,sessions
+jal-co/pi-roam-stuff#plugins/kit	jalco.kit	Components	0	shadcn,components,ui kit,theme
+jal-co/pi-roam-stuff#plugins/onepassword	jalco.onepassword	1Password	0	1password,secrets,approvals
+jal-co/pi-roam-stuff#plugins/pierre-theme	jalco.pierre	Pierre Dark	0	dark theme,geist,model picker,composer
+jal-co/pi-roam-stuff#plugins/roam-secrets	roam.secrets	Roam Secrets	0	secrets,passwords,tokens,vault
+jalaxy33/pi-roam-dotfiles#server/default/plugins/web	web	Web tools	1	web search,fetch,firecrawl,searxng,exa
+jan-bures/pi-roam-plugins#alerts/plugin	local.alerts	Alerts	5	web push,notifications,alerts,mobile
+jan-bures/pi-roam-plugins#schedules/plugin	local.schedules	Schedules	5	cron,scheduler,webhooks,recurring tasks,github
+jan-bures/pi-roam-plugins#secrets/plugin	local.secrets	Secret requests	5	secrets,api keys,passwords,credentials
+jan-bures/pi-roam-plugins#side-chat/plugin	local.side-chat	Side chats	5	side chat,btw,fork,questions
+jluzny/pi-roam-plugins#maki-memory/plugin	maki.memory	Maki memory	0	memory,maki,notes,project memory
+jpj73ak/tailscale-roam#	tailscale.roam	Tailscale Roam	0	tailscale,remote access,funnel,qr code,pwa
+kanker2/pi-roam-alerts#plugin	session.alerts	Alerts	0	web push,notifications,alerts,mobile
+kanker2/pi-roam-side-chat#	session.side-chat	Side Chat	0	side chat,btw,questions,floating window
+kostasxyz/pi-roam-lanes#	skapator.lanes	Lanes	0	sidebar,projects,snooze,pull requests
+lihuibit/pi-roam-workbench#plugins/workbench	lihui.workbench	Workbench	0	memory,bots,workspaces,delegation,compaction
+limouren/pi-roam-linear#	limouren.linear	Linear theme	5	theme,linear,tabs,mobile
+lmy414/RoamBlocks#plugins/roamblocks-lead	dev.roamblocks.lead	个人总管	0	assistant,persona,memory,projects,chinese
+luongnv89/pi-roam-plugins#plugins/github	luongnv89.github	GitHub	1	github,gitlab,pull requests,issues,code review
+luongnv89/pi-roam-plugins#plugins/mcc	luongnv89.mcc	mcc usage	1	claude code,quota,usage,mcc,accounts
+luongnv89/pi-roam-plugins#plugins/own-server	luongnv89.own-server	Own server	1	tailscale,ssh tunnel,sharing,self-hosted,invite
+luongnv89/pi-roam-plugins#plugins/statusline	luongnv89.statusline	Statusline	1	statusline,tokens per second,context,cpu,memory
+luongnv89/pi-roam-plugins#plugins/themes	luongnv89.themes	Themes	1	theme,colors,dark mode,light mode,custom theme
+madearga/pikuka-plugins#plugins/memory	pikuka.memory	Pikuka Memory	0	memory,lessons,approval,prompt
+markdlabrecque/pi-roam-desktop#	pi-roam-desktop	Pi Roam desktop	0	desktop app,tailscale,tauri,macos,linux
+markdlabrecque/pi-tasks#	pi-tasks	Tasks	0	tasks,todo,task list
+markdlabrecque/pi-theme#	pi-theme	Themes	0	theme,dark mode,project color,appearance
+markdlabrecque/pi-voice-mode#	mark.voice	Voice	0	voice,speech,tts,dictation
+matthias/matthias.github.io#	matthias.github.io	The list of our plugins	0	plugin list,website,github pages
+matthias/pi-roam-connections#plugins/connections	wizards.connections	Connections	7	gmail,google drive,notion,mcp,connections
+matthias/pi-roam-connections#plugins/connections/packs/gmail	gmail	pi-roam-connections	7	gmail,email,connections
+matthias/pi-roam-wizards-apps#plugins/tasks	wizards.tasks	Tasks	0	tasks,kanban,todo,agents
+matthias/pi-roam-wizards-apps#plugins/themes	wizards.themes	Themes	0	themes,colors
+maurimura/pi-roam-extras#plugins/dictation	m.dictation	Voice dictation	0	dictation,whisper,speech-to-text,local,linux
+maurimura/pi-roam-extras#plugins/usage	m.usage	Usage limits	0	quota,usage limits,claude,codex,subscription
+mayank-pant/pi-roam-plugins#plugins/web-access	mayank.web-access	Web access	0	web search,fetch,exa,agent tools
+mayank-pant/pi-roam-plugins#plugins/worktrees	mayank.worktrees	Worktrees	0	worktree,git,branches,isolation
+mertdeveci5/beautifulroam#	mertdeveci.beautifulroam	Beautiful Roam	3	theme,appearance,session list,dark mode,mobile
+mgratzer/pi-roam-plugins#plugins/pull-request	mgratzer.pull-request	Pull request	7	pull request,github,ci status,sidebar
+michaelchiche/pi-roam-plugins#plugins/automations	satochiche.automations	Automations	0	cron,workflows,scheduled prompts,routines
+michaelchiche/pi-roam-plugins#plugins/followup	satochiche.followup	Follow-up	0	follow-up,todo,next action,reminders
+minhtri2710/bots-roam#	beowulf.bots	Bots	0	bots,coordinator,shared memory,jobs,roles
+minhtri2710/claude-code-roam#	beowulf.claude-code	Claude Code	0	claude code,anthropic,provider,subscription
+minhtri2710/schedule-roam#	beowulf.schedule	Schedule	0	reminders,cron,scheduled prompts
+minhtri2710/swarm-roam#	beowulf.swarm	Swarm	0	swarm,subagents,worktrees,multi-agent,verifier
+minhtri2710/worktree-roam#	beowulf.worktree	Worktrees	0	git,worktree,branches,isolation
+mitsuhiko/pi-bbc-micro#	mitsuhiko.microbit	micro:bit	1	microbit,micropython,rust,embedded,makecode
+mitsuhiko/pi-kanban-orchestrator#	mitsuhiko.kanbanestrator	Kanbanestrator	51	kanban,worktrees,agents,review
+moeghashim/tenpi#limits	tenpi.limits	Tenpi Limits	1	claude,codex,quota,rate limits
+moeghashim/tenpi#theme	tenpi	Tenpi	1	theme,dark mode,light mode,icons
+monk3yd/pi-roam-calendar#	monk3yd.calendar	Calendar	0	calendar,ics,events,scheduling,agenda
+monk3yd/pi-roam-hq#	monk3yd.hq	HQ	0	dashboard,tasks,routines,calendar,command center
+monk3yd/pi-roam-routines#	raftel.routines	Routines	0	scheduler,workflows,cron,reports,shell
+monk3yd/pi-roam-tasks#	monk3yd.tasks	Tasks	0	todo,task list,delegation
+musey168/pi-roam-plugins#pi-roam-tasks	musey.tasks	任务清单	0	todo,task list,chinese,compaction
+naqerl/roam-memory#	naqerl.memory	Memory	0	memory,summaries,context,compaction
+naqerl/roam-schedule-prompt#	naqerl.schedule-prompt	Scheduled prompts	0	cron,scheduled prompts,timer,reminders
+naqerl/roam-web-search#	naqerl.web-search	Web search	0	web search,code search,fetch,exa
+narkaTee/pi-roam-hcloud#	narkatee.hcloud	Hetzner Cloud VMs	0	hetzner,vm,ssh,cloud,sandbox
+narumiruna/pi-roam-plugins#packages/codex-voice	narumiruna.codex-voice	Codex Voice	3	dictation,speech-to-text,codex,microphone
+narumiruna/pi-roam-plugins#packages/github	narumiruna.github	GitHub	3	github,pull requests,issues,actions,ci logs
+narumiruna/pi-roam-plugins#packages/side-chat	narumiruna.side-chat	Side Chat	3	side chat,btw,side questions
+nicabarnimble/pi-roam-otel#	nicabar.otel	OpenTelemetry Traces	0	opentelemetry,tracing,otlp,observability
+nstfn/pi-roam-quota#	nstfn.quota	Pi Roam Quota	0	quota,codex,claude code,antigravity,limits
+nufegia/pi-roam-ui-themes#	refined.appearance	UI Themes for Pi Roam	1	themes,dark mode,chat width,spacing
+oddship/pi-roam-plugins#plugins/oddship.gitea	oddship.gitea	Gitea	0	gitea,pull requests,issues,git push,connector
+oddship/pi-roam-plugins#plugins/oddship.github	oddship.github	GitHub	0	github,pull requests,issues,git push,connector
+oddship/pi-roam-plugins#plugins/oddship.ntfy	oddship.ntfy	ntfy	0	ntfy,push notifications,alerts
+oddship/pi-roam-plugins#plugins/oddship.scheduler	oddship.scheduler	Scheduler	0	scheduler,cron,reminders,recurring tasks
+pasevin/kurowire#	pasevin.kurowire	Kurowire	1	multi-agent,canvas,worktrees,notes,grid
+pasky/pi-roam-plugins#plugins/side-agents	pasky.side-agents	Side agents	0	side agents,worktrees,parallel,subagents
+pi-iroh-link/pi-iroh-link.github.io#	pi-iroh-link.github.io	pi-iroh-link.github.io	0	iroh,phone,mobile,remote access
+pratikgajjar/pi-roam-town#	pratik.town	Town	0	theme,shared browser,model failover,agent board,context view
+ram4-dev/pi-roam-mobile#plugin	ram4.mobile	Mobile	0	mobile,ios,android,push notifications,phone
+ram4-dev/rstack-pi-roam-plugins#evals/collie-memory/provider	ram4.eval-model	Eval model	3	evals,testing,memory,model provider
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-antigravity	ram4.antigravity	Harnesses	3	claude code,codex,opencode,antigravity,model picker
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-automations	ram4.automations	Automations	3	schedule,cron,recurring,timers
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-dictado	ram4.dictation	Dictado	3	dictation,voice,speech to text,spanish
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-github-prs	ram4.github-prs	GitHub PRs	3	github,pull requests,code review,merge,ci
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-glass-look	ram4.glass	Glass look	3	glass,transparency,theme,appearance
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-inbox	ram4.inbox	Inbox	3	inbox,email,whatsapp,notifications
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-machine-usage	ram4.machine-usage	Machine usage	3	cpu,memory,disk,host monitor
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-mail	ram4.mail	Mail	3	gmail,icloud,email,mail client
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-ram4-look	ram4.look	RAM4 look	3	theme,palettes,icons,fonts,mascot
+ram4-dev/rstack-pi-roam-plugins#plugins/pi-verdicts	ram4.verdicts	Verdicts	3	github,checks,verification,collies,merge
+rcarmo/pi-roam-plugins#plugins/drawio	rcarmo.drawio	Draw.io	71	drawio,diagrams,mxgraph,svg,editor
+rcarmo/pi-roam-plugins#plugins/dream	rcarmo.dream	Dream	71	memory,journal,notes,search,consolidation
+rcarmo/pi-roam-plugins#plugins/editor	rcarmo.editor	Editor	71	code editor,codemirror,vim,markdown,ssh
+rcarmo/pi-roam-plugins#plugins/gitea	rcarmo.gitea	Gitea Tracker	71	gitea,issues,pull requests,self-hosted
+rcarmo/pi-roam-plugins#plugins/github	rcarmo.github	GitHub Tracker	71	github,issues,pull requests,activity,charts
+rcarmo/pi-roam-plugins#plugins/notify	rcarmo.notify	Notify	71	notifications,pushover,webhook,alerts
+rcarmo/pi-roam-plugins#plugins/plan	rcarmo.plan	Plan	71	plan,checklist,todo,progress
+rcarmo/pi-roam-plugins#plugins/portainer	rcarmo.portainer	Portainer	71	portainer,docker,containers,compose
+rcarmo/pi-roam-plugins#plugins/scheduler	rcarmo.scheduler	Scheduler	71	cron,scheduled prompts,scripts,timers
+rcarmo/pi-roam-plugins#plugins/themes	rcarmo.themes	Themes	71	themes,colours,palettes,accent,terminal colours
+rcarmo/pi-roam-sandbox#sandbox	rcarmo.sandbox	Sandbox gateway	11	sandbox,sign-in,gateway,caddy
+reta-ygs/pi-roam-deploy#	pi-roam-deploy	pi-roam-deploy	0	kubernetes,helm,docker,self-hosting
+rgbkrk/pi-plugins#plugins/page-annotate	rgbkrk.page-annotate	Page Annotate	0	screenshot,annotation,ui feedback,drawing
+rgbkrk/pi-plugins#plugins/theme	rgbkrk.theme	shadcn / nteract Theme	0	theme,shadcn,nteract,colors
+rgbkrk/pi-plugins#plugins/voice	rgbkrk.voice	Voice	0	dictation,text-to-speech,whisper,kokoro,local
+rolandkakonyi/pi-roam-notifications#plugin	rolandk.notifications	Pi Notifications	0	notifications,web push,inbox,macos
+rolandkakonyi/pi-roam-terminal-plus#	rolandkakonyi.terminalplus	Terminal Plus	0	terminal,links,github,paste
+rolandkakonyi/pi-roam-themes#layouts/focus	rolandk.focus	Focus	0	layout,sidebar,composer,compact
+rolandkakonyi/pi-roam-themes#themes/frost	rolandk.frost	Frost	0	theme,palette,dark mode,appearance
+ronsanzone/pi-roam-plugins#plugins/reach	ronsanzone.reach	Reach	0	notifications,imessage,push,quiet hours,hark
+ronsanzone/pi-roam-plugins#plugins/themes	ronsanzone.themes	Roam Themes	0	themes,colors,dark mode,theme editor
+ronsanzone/pi-roam-plugins#plugins/wake	ronsanzone.wake	Automations	0	cron,scheduling,reminders,automations
+rtpm/pi-roam-google-workspace-mcp#	workspace.google	Google Workspace MCP	0	google workspace,mcp,gmail,google drive,calendar
+ryg40/tenant-pi-roam-core#plugins-local/hc-files	tenant.hc-files	Files of hc	0	diffs,file browser,git,herdr,worktrees
+ryg40/tenant-pi-roam-core#plugins-local/kit	tenant.kit	Owner's kit	0	tenant-pi,skills,command rules,memory
+ryg40/tenant-pi-roam-core#plugins-local/memory	tenant.memory	Memory	0	openviking,memory,search
+ryg40/tenant-pi-roam-core#plugins-local/owner-tasks	tenant.owner-tasks	Owner tasks	0	coordinator,approvals,notifications,web push,herdr
+ryg40/tenant-pi-roam-core#plugins-local/todos	tenant.todos	To-do	0	todo,due dates,projects,herdr
+ryg40/tenant-pi-roam-core#plugins-local/torch-light	tenant.torch-light	Torch Light	0	theme,light mode,colors
+ryg40/tenant-pi-roam-core#plugins-local/worktrees	tenant.worktrees	Worktrees	0	git,worktrees,branches
+sagmans/pi-roam-lookie#	sagmans.lookie	Lookie	0	theme,glass,wallpaper,font
+scratchclaggy/pi-roam#	pi-roam	Pi Roam on TrueNAS SCALE	0	truenas,docker,nas,self-hosting
+seanjin0513/pi-roam-web#	ssk.web	Web Search & Fetch	0	web search,web fetch,exa,tavily,firecrawl
+seongju0/pi-context#	seongju.pi-context	pi-context	0	project memory,briefs,context,sqlite
+seongju0/pi-kit#	seongju.pi-kit	Pi Kit	0	tasks,web search,no sleep,toolkit
+shariqriazz/pi-roam-power-pack#plugins/firecrawl	powerpack.firecrawl	Firecrawl web	2	firecrawl,web search,scraping
+shariqriazz/pi-roam-power-pack#plugins/fusion	powerpack.fusion	Fusion orchestration	2	subagents,delegation,model tiers,worktrees
+shariqriazz/pi-roam-power-pack#plugins/tasks	powerpack.tasks	Task list	2	todo,checklist,tasks,side pane
+silacode/pi-roam-memory#	silacode.memory	Pi Roam Memory	0	memory,obsidian,recall,journal
+souliane/pi-roam-factory#plugins/factory	souliane.factory	Factory	2	github,code review,pull requests,agent loops,issues
+souliane/pi-roam-factory#plugins/todo	souliane.todo	To-do list	2	todo,tasks,checklist,subagents
+sudoish/pi-themes#	sudoish.themes	Themes	1	dark theme,gruvbox,dracula,one dark
+sudoish/pi-vim#	sudoish.vim	Vim keys	1	vim,keyboard,keybindings,link hints
+superfly/pi-roam-sprites#	fly.sprites	Fly Sprite for Pi Roam	1	fly.io,sprites,sandbox,remote machine,checkpoints
+svensvx/pi-roam-claude-sub#	svx.claude-sub	Claude Subscription	1	claude,subscription,anthropic,claude code
+svensvx/pi-roam-plugins#todo	svx.todo	To-do list	0	todo,checklist,planning,progress
+svensvx/pi-roam-plugins#web	svx.web	Web search and fetch	0	web search,web fetch,exa,deepseek
+tavon-ai/pi-obsidian-base#	tavonai.bases	Obsidian Bases	0	obsidian,bases,tables,vault,notes
+tboydar/pi-roam-alerts#plugin	tboydar.alerts	Alerts	0	web push,notifications,mobile,alerts
+tboydar/pi-roam-usage#plugin	tboydar.usage	Usage	0	usage,quota,claude,codex,limits
+thehumanworks/pi-roam-plugins#scheduled-tasks	nothumanwork.scheduled	Scheduled tasks	0	scheduled tasks,cron,recurring,prompts
+thelaggingway/pi-roam-plugins#ascend	ascend	Ascend	20	shell,sidebar,triage,themes,acp
+thelaggingway/pi-roam-plugins#automations	automations	Automations	20	schedule,cron,recurring,timezone,instabox
+thelaggingway/pi-roam-plugins#fleet-instabox	fleet.instabox	InstaBox Fleet	20	instabox,sandbox,vm,cloud,worktrees
+thelaggingway/pi-roam-plugins#github	github	GitHub repositories	20	github,repositories,mentions,gh cli
+thelaggingway/pi-roam-plugins#knowledge	knowledge	Knowledge	20	knowledge,memory,recall,executor,embeddings
+thelaggingway/pi-roam-plugins#projects	projects	Projects	20	projects,sidebar,instructions,memory,instabox
+theskumar/pi-roam-clove#	theskumar.clove	Clove	1	clove,worktrees,git,guard
+tiennm99/docker-composes#pi-roam/public-host	container.public-host	Public host	0	docker,self-hosting,reverse proxy,coolify,dokploy
+tonycsoka/pi-jira-board#	jackdaw.jira-board	Jira board	1	jira,kanban,tickets,atlassian,sync
+tricktrap/pi-roam-lmstudio#	tricktrap.lmstudio	LM Studio	0	lm studio,local models,model provider
+unreallucas/pi-roam-plugins#packages/assistants	tung.assistants	Assistants	0	assistant,delegation,memory,reminders,permissions
+unreallucas/pi-roam-plugins#packages/claude-agent	tung.claude-agent	Claude Agent SDK	0	claude,claude code,agent sdk,anthropic,provider
+unreallucas/pi-roam-plugins#packages/drive	tung.drive	Drive	0	app testing,browser testing,screenshots,sandbox,video
+unreallucas/pi-roam-plugins#packages/notes	tung.notes	Notes	0	obsidian,notes,vault,context
+unreallucas/pi-roam-plugins#packages/notify	tung.notify	Notify	0	notifications,web push,mobile,alerts,mute
+unreallucas/pi-roam-plugins#packages/web	tung.web	Web	0	web search,page fetch,exa,brave,fact check
+unreallucas/pi-roam-plugins#packages/worktrees	tung.worktrees	Worktrees	0	worktrees,git,parallel sessions,isolation
+utsengar/pi-roam-checklist#plugins/checklist	checklist	Checklist	2	todo,checklist,progress,plan
+vampaz/pi-roam-lmstudio#	lmstudio	LM Studio	0	lm studio,local models,model provider
+vandaimer/pi-bot#	pibot.space	PiBot Space	0	cua,virtual desktop,sandbox,computer use,linux
+vandaimer/pi-threads#	pithreads.core	Pi Threads	5	threads,side chat,branching,replies
+vantuh/pi-roam-plugins#branch	vantuh.branch	Git branch	0	git,branches,worktrees,composer
+vantuh/pi-roam-plugins#finished	vantuh.finished	Finished runs	0	notifications,chime,toast,run finished
+vantuh/pi-roam-plugins#theme	vantuh.theme	Catppuccin theme	0	catppuccin,theme,dark mode,light mode,diff colours
+walterra/pi-roam-plugins#plugins/webtools	walterra.webtools	Web tools	0	web search,kagi,jina,fetch,markdown
+wangyePHD/pi-roam-plugins#plugins/agent-room	wangye.agent-room	协作室	2	multi-agent,claude code,codex,opencode,parallel
+wangyePHD/pi-roam-plugins#plugins/cli-themes	tswy.pi-cli-themes	Pi CLI Themes	2	themes,dark mode,nord,catppuccin,solarized
+wangyePHD/pi-roam-plugins#plugins/side-chat	tswy.side-chat	Side Chat · 旁路对话	2	side chat,btw,questions,snapshot,chinese
+wangyePHD/pi-roam-plugins#plugins/todo	tswy.todo	Todo · 待办事项	2	todo,personal tasks,sidebar,chinese
+wangyePHD/pi-roam-plugins#plugins/wangye-memory	wangye.memory	分层记忆	2	memory,recall,github sync,ollama,chinese
+wangyePHD/pi-roam-plugins#plugins/wangye-research	wangye.research	科研看板	2	dashboard,charts,experiments,research,pdf
+xingkaixin/pi-roam-plugins#pi-roam-appearance	xingkaixin.appearance	Theme & Fonts	1	theme,fonts,github,dark mode
+xingkaixin/pi-roam-plugins#pi-roam-t3-thread	xingkaixin.t3-thread	T3 Thread	1	inbox,snooze,sidebar,pull requests
