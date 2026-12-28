@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { isEntryRemoved, readCuration } from "../collect/curation.ts";
+import { folderAt } from "../collect/folder.ts";
 
 type Entry = {
 	readonly id: string;
+	readonly type: "plugin" | "project";
 	readonly repo: string;
 	readonly author: string;
 	readonly name: string;
@@ -22,15 +25,33 @@ type Rank = {
 await import(new URL("../page/rank.js", import.meta.url).href);
 const { byStars, takeTurns, searchIn } = (globalThis as unknown as { RANK: Rank }).RANK;
 
-/** Real entries, as they were on 27 December 2026: those with a word of a search below in their names or tags. */
+/** Real entries, as they were on 27 December 2026: for each search below its first three, and the two of its others with the most stars. */
 const real: Entry[] = readFileSync(new URL("entries.tsv", import.meta.url), "utf8")
 	.trimEnd()
 	.split("\n")
 	.map((line) => {
-		const [id, name, title, stars, tags] = line.split("\t") as [string, string, string, string, string];
+		const [id, type, name, title, stars, tags] = line.split("\t") as [
+			string,
+			Entry["type"],
+			string,
+			string,
+			string,
+			string,
+		];
 		const repo = id.split("#")[0]!;
 		const author = repo.split("/")[0]!;
-		return { id, repo, author, name, title, stars: Number(stars), tags: tags.split(","), summary: "", category: "" };
+		return {
+			id,
+			type,
+			repo,
+			author,
+			name,
+			title,
+			stars: Number(stars),
+			tags: tags.split(","),
+			summary: "",
+			category: "",
+		};
 	});
 
 /** What a person who types this looks for: titles that have to be among the first three. */
@@ -69,6 +90,7 @@ const SEARCHES: Record<string, readonly string[]> = {
 
 const entry = (title: string, more: Partial<Entry> = {}): Entry => ({
 	id: `${more.repo ?? "ann/things"}#${title}`,
+	type: "plugin",
 	repo: "ann/things",
 	author: "ann",
 	name: "thing",
@@ -81,6 +103,21 @@ const entry = (title: string, more: Partial<Entry> = {}): Entry => ({
 });
 const titles = (entries: readonly Entry[]): string[] => entries.map(({ title }) => title);
 const found = (search: string, ...entries: Entry[]): string[] => titles(searchIn(entries)(search));
+
+describe("the real entries here", () => {
+	it("hold none that curation/removed.json removes", () => {
+		const curation = readCuration(folderAt(new URL("..", import.meta.url).pathname));
+		const removed = real.filter(({ id, repo, type }) => {
+			const path = id.slice(repo.length + 1).replace(/project$/, "");
+			return isEntryRemoved(curation, { repo, path, type });
+		});
+		assert.deepEqual(
+			removed.map(({ id }) => id),
+			[],
+			"take these out of test/entries.tsv",
+		);
+	});
+});
 
 describe("a search in the real catalogue shows what a person looks for among the first three", () => {
 	const search = searchIn(real);
