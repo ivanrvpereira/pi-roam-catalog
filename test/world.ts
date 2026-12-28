@@ -218,9 +218,12 @@ export function localGitHub(): LocalGitHub {
 	const place = realpathSync(mkdtempSync(join(tmpdir(), "catalog-github-")));
 	const env = {
 		GIT_CONFIG_GLOBAL: "/dev/null",
-		GIT_CONFIG_COUNT: "1",
+		GIT_CONFIG_COUNT: "2",
 		GIT_CONFIG_KEY_0: `url.${place}/.insteadOf`,
 		GIT_CONFIG_VALUE_0: "https://github.com/",
+		// Without an address git asks the network for this machine's name, which can take seconds for each command.
+		GIT_CONFIG_KEY_1: "user.email",
+		GIT_CONFIG_VALUE_1: "ann@example.com",
 	};
 	const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
 	Object.assign(process.env, env);
