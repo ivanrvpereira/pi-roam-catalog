@@ -10,6 +10,8 @@ export type Selected = { readonly repo: Repo; readonly path: string } & (
 	| { readonly type: "project" }
 );
 
+type Plugin = Extract<Selected, { type: "plugin" }>;
+
 const EXAMPLE =
 	/(^|\/)(examples?|templates?|recipes|samples?|dev|stage|integration|testing|spikes|test-support|test-fixtures|page-tests|host-stub)(\/|$)/;
 
@@ -32,26 +34,34 @@ function manifestsOf({ files }: Repo): { readonly path: string; readonly manifes
 		.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+/** What went wrong with one repository; the others go on. */
+export type Failed = (repo: string, error: unknown) => void;
+
 /** Which plugins and repositories the catalogue lists, and why the others are left out. */
-export function select(repos: readonly Repo[], curation: Curation): { selected: Selected[]; excluded: Excluded[] } {
+export function select(
+	repos: readonly Repo[],
+	curation: Curation,
+	failed: Failed,
+): { selected: Selected[]; excluded: Excluded[] } {
 	const excluded: Excluded[] = [];
 	const leaveOut = (repo: Repo, path: string, name: string | null, reason: string, original?: string) => {
 		const id = `${repo.facts.repo}#${path}`;
 		excluded.push({ id, repo: repo.facts.repo, path, name, reason, ...(original === undefined ? {} : { original }) });
 	};
 
-	const plugins: Extract<Selected, { type: "plugin" }>[] = [];
+	const plugins: Plugin[] = [];
 	const wholeOut = new Set<Repo>();
 	const holdsCopies = new Set<Repo>();
-	for (const repo of repos) {
+	const pluginsOf = (repo: Repo): Plugin[] => {
 		const { facts, files } = repo;
+		const found: Plugin[] = [];
 		const reason = curation.repos.notListed[facts.repo];
 		if (facts.parent !== null && !curation.repos.ownForks.includes(facts.repo)) {
 			const why =
 				files.ahead === 0 ? "fork without changes" : "fork that nobody has looked at, or with small changes";
 			leaveOut(repo, "", null, why, facts.parent.repo);
 			wholeOut.add(repo);
-			continue;
+			return [];
 		}
 		if (reason !== undefined) {
 			leaveOut(repo, "", null, reason);
@@ -59,10 +69,10 @@ export function select(repos: readonly Repo[], curation: Curation): { selected: 
 		}
 		for (const { path, manifest } of manifestsOf(repo)) {
 			const { name } = manifest;
-			if (isEntryRemoved(curation, facts.repo, path)) continue;
+			if (isEntryRemoved(curation, { repo: facts.repo, path, type: "plugin" })) continue;
 			const prefix = Object.keys(curation.plugins.originalPrefixes).find((each) => name.startsWith(each));
 			const original =
-				curation.plugins.originals[name] ??
+				(Object.hasOwn(curation.plugins.originals, name) ? curation.plugins.originals[name] : undefined) ??
 				(prefix === undefined || facts.repo.startsWith(`${prefix.slice(0, -1)}/`)
 					? undefined
 					: curation.plugins.originalPrefixes[prefix]);
@@ -80,9 +90,17 @@ export function select(repos: readonly Repo[], curation: Curation): { selected: 
 					original,
 				);
 				holdsCopies.add(repo);
-			} else plugins.push({ type: "plugin", repo, path, manifest });
+			} else found.push({ type: "plugin", repo, path, manifest });
 		}
-	}
+		return found;
+	};
+	for (const repo of repos)
+		try {
+			plugins.push(...pluginsOf(repo));
+		} catch (error) {
+			failed(repo.facts.repo, error);
+			wholeOut.add(repo);
+		}
 
 	const kept = withoutTwins(plugins, (twin, first) => {
 		leaveOut(twin.repo, twin.path, twin.manifest.name, "identical copy", first.repo.facts.repo);
@@ -92,7 +110,8 @@ export function select(repos: readonly Repo[], curation: Curation): { selected: 
 	const projects = repos.flatMap((repo): Selected[] => {
 		const name = repo.facts.repo;
 		const also = curation.repos.alsoProjects.includes(name);
-		if (wholeOut.has(repo) || (listed.has(repo) && !also) || isEntryRemoved(curation, name, "")) return [];
+		if (wholeOut.has(repo) || (listed.has(repo) && !also)) return [];
+		if (isEntryRemoved(curation, { repo: name, path: "", type: "project" })) return [];
 		if (holdsCopies.has(repo) && !also) {
 			leaveOut(repo, "", null, "holds only copies listed elsewhere");
 			return [];
@@ -107,11 +126,9 @@ export function select(repos: readonly Repo[], curation: Curation): { selected: 
 }
 
 /** Folders with the same content: the oldest repository's stays. */
-function withoutTwins(
-	plugins: readonly Extract<Selected, { type: "plugin" }>[],
-	drop: (twin: Extract<Selected, { type: "plugin" }>, first: Selected) => void,
-): Extract<Selected, { type: "plugin" }>[] {
-	const contentOf = ({ repo, path }: Selected) => (path === "" ? repo.files.root : repo.files.folders[path]);
+function withoutTwins(plugins: readonly Plugin[], drop: (twin: Plugin, first: Selected) => void): Plugin[] {
+	const contentOf = ({ repo, path }: Selected) =>
+		path === "" ? repo.files.root : Object.hasOwn(repo.files.folders, path) ? repo.files.folders[path] : undefined;
 	const first = new Map<string, Selected>();
 	for (const plugin of plugins) {
 		const content = contentOf(plugin);

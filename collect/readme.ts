@@ -28,7 +28,12 @@ export function section(readme: string, plugin: { name: string; title: string; p
 	for (const [at, line] of lines.entries()) {
 		if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
 		const head = fenced ? null : /^(#{1,6})\s+(.*)/.exec(line);
-		if (head) heads.push({ at, level: head[1]!.length, text: plain(head[2]!.replace(/\]\([^)]*\)/g, " ")) });
+		if (head)
+			heads.push({
+				at,
+				level: head[1]!.length,
+				text: plain(head[2]!.slice(0, HEADING_MAX).replace(/\]\([^)]*\)/g, " ")),
+			});
 	}
 	let best: { readonly length: number; readonly from: number; readonly to: number } | undefined;
 	for (const [n, { at, level, text }] of heads.entries()) {
@@ -50,21 +55,20 @@ export function section(readme: string, plugin: { name: string; title: string; p
 
 /** The first heading as plain text. */
 export const titleOf = (readme: string): string =>
-	(/^#\s+(.+)$/m.exec(readme)?.[1] ?? "")
+	(/^#[^\S\n]+(.+)$/m.exec(readme)?.[1] ?? "")
+		.slice(0, HEADING_MAX)
 		.replace(/<[^>]+>|!?\[([^\]]*)\]\([^)]*\)|[`*]/g, (_, label: string | undefined) => label ?? "")
 		.trim();
 
+/** Every repetition has an end and one way to match, so that no text can make this take long. */
 const IMAGE =
-	/!\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]+)>?[^)]*\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b[^>]*>|<video\b[^>]*>/gis;
+	/!\[((?:[^[\]]|\[[^\]]{0,300}\]){0,300})\]\(\s{0,20}<?([^)\s>]{1,1000})(?:[\s>][^)]{0,300})?\)|!\[([^\]]{0,300})\]\[([^\]]{0,300})\]|<(?:img|video)\b[^>]{0,2000}>/gis;
+const NAMED_ADDRESS = /^[ \t]{0,20}\[([^\]\n]{1,300})\]:\s{0,20}<?(\S{1,1000}?)>?(?:\s|$)/gm;
+const HEADING_MAX = 500;
 const SMALL_WIDTH = 130;
 
 function references(readme: string): { readonly url: string; readonly alt: string }[] {
-	const named = new Map(
-		[...readme.matchAll(/^\s*\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map(([, name, url]) => [
-			name!.toLowerCase(),
-			url!,
-		]),
-	);
+	const named = new Map([...readme.matchAll(NAMED_ADDRESS)].map(([, name, url]) => [name!.toLowerCase(), url!]));
 	return [...readme.matchAll(IMAGE)].flatMap(([tag, alt, url, namedAlt, name]) => {
 		if (!tag.startsWith("<")) {
 			const address = url ?? named.get((name || namedAlt || "").toLowerCase());
@@ -99,17 +103,20 @@ export function pictures(readme: string, base: string, repo: string, paths: read
 			return known.has(full) ? [{ kind: "repo", ref: full, alt }] : [];
 		}
 		if (!URL.canParse(url)) return [];
-		const { host, pathname } = new URL(url);
+		const { host: given, pathname, search } = new URL(url);
+		const host = given === "www.github.com" ? "github.com" : given;
+		const address = `https://${host}${pathname}${search}`;
 		const parts = pathname.split("/").filter(Boolean).map(decoded);
 		if (host.endsWith(".github.io")) {
 			const own = host.slice(0, -".github.io".length) === repo.split("/")[0]!.toLowerCase();
-			return own ? [{ kind: "url", ref: url.replace(/^http:/, "https:"), alt }] : [];
+			return own ? [{ kind: "url", ref: address, alt }] : [];
 		}
-		const onGitHub = host === "github.com" || host === "www.github.com";
+		const onGitHub = host === "github.com";
 		const attached =
 			host === "user-images.githubusercontent.com" ||
-			(onGitHub && (url.includes("user-attachments/assets") || (parts.length > 3 && parts[2] === "assets")));
-		if (attached) return [{ kind: "attachment", ref: url, alt }];
+			(onGitHub &&
+				(pathname.startsWith("/user-attachments/assets/") || (parts.length > 3 && parts[2] === "assets")));
+		if (attached) return [{ kind: "attachment", ref: address, alt }];
 		const raw = host === "raw.githubusercontent.com" && parts.length > 3;
 		const blob = onGitHub && parts.length > 4 && ["blob", "raw"].includes(parts[2]!);
 		if (!raw && !blob) return [];
@@ -121,16 +128,5 @@ export function pictures(readme: string, base: string, repo: string, paths: read
 		const path = paths.find((each) => rest.endsWith(`/${each}`));
 		if (path !== undefined) return [{ kind: "repo", ref: path, alt }];
 		return [{ kind: "url", ref: `https://raw.githubusercontent.com/${repo}/${rest}`, alt }];
-	});
-}
-
-/** The install commands a README gives. */
-export function installCommands(readme: string): string[] {
-	return readme.split("\n").flatMap((line) => {
-		const inline = [...line.matchAll(/`([^`]*pi-roam plugin install [^`]+)`/g)].map(([, command]) => command!);
-		const whole = /^\s*[$>]?\s*(pi-roam|npx \S*pi-roam\S*) plugin install \S/.test(line)
-			? [line.trim().replace(/^[$> ]+/, "")]
-			: [];
-		return (inline.length > 0 ? inline : whole).map((command) => command.replace(/\s+#.*$/, "").trim());
 	});
 }

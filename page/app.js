@@ -324,19 +324,12 @@ function drawMedia(entry) {
 }
 
 async function copy(text, button) {
-  let done = false;
   try {
     await navigator.clipboard.writeText(text);
-    done = true;
+    button.textContent = 'Copied';
   } catch {
-    const area = el('textarea', { value: text, className: 'hidden' });
-    button.after(area);
-    area.select();
-    done = document.execCommand('copy');
-    area.remove();
-    button.focus();
+    button.textContent = 'Not copied';
   }
-  button.textContent = done ? 'Copied' : 'Not copied';
   setTimeout(() => { button.textContent = 'Copy'; }, 1600);
 }
 

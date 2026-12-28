@@ -1,8 +1,9 @@
-import type { Curation } from "./curation.ts";
+import type { Curation, Removal } from "./curation.ts";
 import { isRepoRemoved } from "./curation.ts";
 import { type Candidates, FIRST_DAY } from "./discover.ts";
 import { hash } from "./folder.ts";
 import type { GitHub } from "./github.ts";
+import { Problem } from "./problem.ts";
 import type { Decision, RelatedQuestion, RepoFacts } from "./types.ts";
 
 export type Gate = {
@@ -11,7 +12,10 @@ export type Gate = {
 	readonly decisions: Readonly<Record<string, Decision>>;
 	/** Repositories a model has to judge, with what their decision will be made from. */
 	readonly unclear: readonly { readonly seen: string; readonly question: RelatedQuestion }[];
-	readonly counts: { readonly removed: number; readonly gone: number; readonly old: number };
+	/** Repositories GitHub gave no whole answer for: nothing is decided about them. */
+	readonly unknown: readonly string[];
+	/** The removals of renamed repositories, by their present names. */
+	readonly renamed: readonly Removal[];
 };
 
 const PLUGIN_SCHEMA = "pi-roam-plugin.schema";
@@ -27,24 +31,31 @@ export async function gate(
 	curation: Curation,
 	gitHub: GitHub,
 ): Promise<Gate> {
-	const wholeRemoved = curation.removed.filter(({ path }) => path === undefined).map(({ repo }) => repo);
 	const names = Object.keys(candidates);
-	const answers = await gitHub.facts([...new Set([...names, ...wholeRemoved])]);
-	// GitHub answers for an old name with the new one, so a removed repository stays out after a rename.
-	const removed = new Set(wholeRemoved.map((name) => (answers.get(name)?.repo ?? name).toLowerCase()));
-	const counts = { removed: 0, gone: 0, old: 0 };
+	const answers = await gitHub.facts([...new Set([...names, ...curation.removed.map(({ repo }) => repo)])]);
+	// GitHub answers for an old name with the new one, so what was removed stays out after a rename.
+	const renamed = curation.removed.flatMap((removal): Removal[] => {
+		const facts = answers.get(removal.repo);
+		if (facts === "unknown") throw new Problem("github", `no answer for ${removal.repo}, which has removed entries`);
+		return typeof facts === "object" && facts.repo !== removal.repo ? [{ ...removal, repo: facts.repo }] : [];
+	});
+	const rules = { ...curation, removed: [...curation.removed, ...renamed] };
 
+	const decisions: Record<string, Decision> = {};
+	const unknown: string[] = [];
+	const leaveOpen = (repo: string, before: Decision | undefined) => {
+		unknown.push(repo);
+		if (before !== undefined) decisions[repo] = before;
+	};
 	const young = new Map<
 		string,
 		{ readonly facts: RepoFacts; readonly names: string[]; readonly sources: Set<string> }
 	>();
 	for (const name of names) {
-		const facts = answers.get(name) ?? null;
-		if (isRepoRemoved(curation, name) || (facts !== null && removed.has(facts.repo.toLowerCase())))
-			counts.removed += 1;
-		else if (facts === null) counts.gone += 1;
-		else if (facts.createdAt < FIRST_DAY) counts.old += 1;
-		else {
+		const facts = answers.get(name) ?? "unknown";
+		if (isRepoRemoved(rules, name)) continue;
+		if (facts === "unknown") leaveOpen(name, decided[name]);
+		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && facts.createdAt >= FIRST_DAY) {
 			const known = young.get(facts.repo) ?? { facts, names: [], sources: new Set() };
 			young.set(facts.repo, known);
 			known.names.push(name);
@@ -52,8 +63,7 @@ export async function gate(
 		}
 	}
 
-	const decisions: Record<string, Decision> = {};
-	const unjudged: { readonly facts: RepoFacts; readonly seen: string }[] = [];
+	const unjudged: { readonly facts: RepoFacts; readonly seen: string; readonly before: Decision | undefined }[] = [];
 	for (const { facts, names, sources } of young.values()) {
 		const { repo } = facts;
 		const seen = hash([facts.description, facts.topics, facts.head]);
@@ -63,13 +73,18 @@ export async function gate(
 		if (byHand === "yes" || ["schema", "package", "directory"].some((source) => sources.has(source)))
 			decisions[repo] = { related: "yes", by: "listing", seen: "" };
 		else if (before?.related === "yes" || before?.seen === seen) decisions[repo] = before;
-		else unjudged.push({ facts, seen });
+		else unjudged.push({ facts, seen, before });
 	}
 
 	const evidence = await gitHub.evidence(unjudged.map(({ facts }) => facts.repo));
 	const unclear: { seen: string; question: RelatedQuestion }[] = [];
-	for (const { facts, seen } of unjudged) {
-		const { rootFiles = [], pluginJson = "", packageJson = "" } = evidence.get(facts.repo) ?? {};
+	for (const { facts, seen, before } of unjudged) {
+		const found = evidence.get(facts.repo) ?? "unknown";
+		if (typeof found === "string") {
+			leaveOpen(facts.repo, before);
+			continue;
+		}
+		const { rootFiles, pluginJson, packageJson } = found;
 		if (pluginJson.includes(PLUGIN_SCHEMA) || packageJson.includes(`"${PACKAGE}"`)) {
 			decisions[facts.repo] = { related: "yes", by: "listing", seen: "" };
 			continue;
@@ -87,5 +102,5 @@ export async function gate(
 	const related = [...young.values()]
 		.map(({ facts }) => facts)
 		.filter(({ repo }) => decisions[repo]?.related === "yes");
-	return { related, decisions, unclear, counts };
+	return { related, decisions, unclear, unknown, renamed };
 }

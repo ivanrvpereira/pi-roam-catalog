@@ -2,9 +2,11 @@ import { posix } from "node:path";
 import type { Curation } from "./curation.ts";
 import type { DirectoryListing } from "./discover.ts";
 import { hash } from "./folder.ts";
-import { mayCopyPictures } from "./licence.ts";
-import { installCommands, pictures, section, slugs, titleOf } from "./readme.ts";
-import { parsed, type Repo, type Selected } from "./select.ts";
+import { installOf } from "./install.ts";
+import { mayCopyPictures, statedLicence, UNCLEAR } from "./licence.ts";
+import { pictures, section, slugs, titleOf } from "./readme.ts";
+import { secretsIn } from "./secrets.ts";
+import { type Failed, parsed, type Repo, type Selected } from "./select.ts";
 import type { Candidate, EntryBase, FoundEntry } from "./types.ts";
 
 const PACKAGE = "@earendil-works/pi-roam";
@@ -14,7 +16,6 @@ const CANDIDATES_MAX = 9;
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 const join = (folder: string, name: string): string => (folder === "" ? name : `${folder}/${name}`);
-const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
 
 /** The entries of all selected plugins and projects, with what a model is to read and the pictures to choose from. */
@@ -22,10 +23,18 @@ export function entriesOf(
 	selected: readonly Selected[],
 	listings: readonly DirectoryListing[],
 	curation: Curation,
+	failed: Failed,
 ): FoundEntry[] {
 	const byRepo = Map.groupBy(selected, ({ repo }) => repo);
 	const listed = listingIndex(listings);
-	const entries = [...byRepo].flatMap(([repo, mates]) => entriesOfRepo(repo, mates, listed, curation));
+	const entries = [...byRepo].flatMap(([repo, mates]) => {
+		try {
+			return entriesOfRepo(repo, mates, listed, curation);
+		} catch (error) {
+			failed(repo.facts.repo, error);
+			return [];
+		}
+	});
 	return withoutSharedPictures(entries);
 }
 
@@ -73,7 +82,7 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 			text(manifest.title) ?? (heading.length > 2 && heading.length < 60 ? heading : facts.repo.split("/")[1]!);
 		const named = { name, title, path };
 		const clash = type === "project" && plugins.some((plugin) => plugin.path === "");
-		const licences = [facts.licence, text(ownPackage.license), text(rootPackage.license)];
+		const licences = [facts.licence, statedLicence(ownPackage), statedLicence(rootPackage)];
 		const listing =
 			listings.get(`${facts.repo.toLowerCase()}#${path}`) ??
 			(type === "plugin" ? listings.get(`${facts.repo.toLowerCase()}@${name}`) : undefined);
@@ -92,7 +101,7 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 			createdAt: facts.createdAt,
 			pushedAt: facts.pushedAt,
 			archived: facts.archived,
-			license: licences.find((each) => each !== null && each !== "NOASSERTION") ?? null,
+			license: licences.find((each) => each !== null && each !== UNCLEAR) ?? null,
 			version:
 				text(manifest.version) ??
 				text(ownPackage.version) ??
@@ -136,7 +145,14 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 		const notItsOwn = shared && path !== "" && part === "";
 		return {
 			...base,
-			install: installFor(base, text(ownPackage.name), part, rootText, listing?.install_cmd ?? null, plugins.length),
+			install: installOf({
+				entry: base,
+				files,
+				own: part,
+				root: rootText,
+				listed: listing?.install_cmd ?? "",
+				isSingle: plugins.length <= 1,
+			}),
 			mayCopyPictures: mayCopyPictures(licences),
 			candidates,
 			question,
@@ -242,7 +258,7 @@ function candidatesFor(
 		curation.pictures.skip.filter(({ repo }) => repo === facts.repo).map(({ picture }) => picture),
 	);
 	return found
-		.filter(({ ref }) => !skipped.has(ref))
+		.filter(({ ref, alt }) => !skipped.has(ref) && secretsIn(`${ref} ${alt}`).length === 0)
 		.sort((a, b) => b.score - a.score)
 		.slice(0, CANDIDATES_MAX);
 }
@@ -262,58 +278,4 @@ function withoutSharedPictures(entries: readonly FoundEntry[]): FoundEntry[] {
 			? { ...entry, candidates: entry.candidates.filter((picture) => uses.get(keyOf(entry, picture)) === 1) }
 			: entry,
 	);
-}
-
-function installFor(
-	entry: Omit<EntryBase, "install">,
-	packageName: string | null,
-	own: string,
-	root: string,
-	listed: string | null,
-	pluginsHere: number,
-): string | null {
-	const repo = entry.repo.toLowerCase();
-	const single = pluginsHere <= 1;
-	const names = [...slugs(entry)];
-	const usable = (command: string): boolean => {
-		const words = command.toLowerCase();
-		if (/\$pwd|\/path\/|<|…|\.\.\.|install \.|install ["']?[~.]|\$\{?\w/.test(words)) return false;
-		return (
-			new RegExp(`${escaped(repo)}(?![\\w-])`).test(words) ||
-			(packageName !== null && new RegExp(`npm:${escaped(packageName.toLowerCase())}(?![\\w/-])`).test(words))
-		);
-	};
-	const ownCommands = installCommands(own);
-	const rootCommands = installCommands(root);
-	const first = ownCommands.find(usable);
-	if (first !== undefined) return first;
-	const elsewhere = rootCommands.filter(usable);
-	if (single && elsewhere[0] !== undefined) return elsewhere[0];
-	const naming = elsewhere.find((command) => {
-		const rest = command.toLowerCase().split(repo).at(-1)!;
-		return names.some((name) => new RegExp(`[/@:#-]${escaped(name)}(?![\\w-])`).test(rest));
-	});
-	if (naming !== undefined) return naming;
-	const whole = elsewhere.find((command) =>
-		new RegExp(`${escaped(repo)}(\\.git)?(@[\\w.-]+)?(["']|\\s|$)`).test(command.toLowerCase()),
-	);
-	if (whole !== undefined) return whole;
-	if (listed !== null && usable(listed)) return listed;
-	const fromNpm = ownCommands.find(
-		(command) => / npm:\S+$/.test(command) && names.some((name) => command.toLowerCase().includes(name)),
-	);
-	if (fromNpm !== undefined) return fromNpm;
-	const address = new RegExp(
-		`\`((?:git:|https://)github\\.com/${escaped(entry.repo)}(?:\\.git)?(?:@[\\w./-]+)?)\``,
-		"i",
-	);
-	for (const readme of [own, root]) {
-		const source = address.exec(readme)?.[1];
-		if (source !== undefined && (single || !source.startsWith("https"))) return `pi-roam plugin install ${source}`;
-	}
-	const { path } = entry;
-	const local = new RegExp(`install\\s+["']?(?:\\$PWD/|\\./|<[^>]*>/|[^"\\s]*/)?${escaped(path)}/?["']?(\\s|$)`);
-	if (path !== "" && [listed ?? "", ...ownCommands, ...rootCommands].some((command) => local.test(command)))
-		return `git clone https://github.com/${entry.repo}\ncd ${entry.repo.split("/")[1]}\npi-roam plugin install "$PWD/${path}"`;
-	return entry.type === "plugin" && path === "" ? `pi-roam plugin install git:github.com/${entry.repo}` : null;
 }

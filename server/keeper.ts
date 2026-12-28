@@ -166,9 +166,9 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 			tick: async (ctx) => {
 				const now = Date.now();
 				const { settings, paused, handled } = kept.value;
-			const [run] = runs.running.value;
-			const running = run === undefined ? null : run.phase === "blocked" ? "update" : run.args.does;
-					const plan = due({ ...settings, paused, handled: handled === 0 ? now : handled }, now, running);
+				const [run] = runs.running.value;
+				const running = run === undefined ? null : run.phase === "blocked" ? "update" : run.args.does;
+				const plan = due({ ...settings, paused, handled: handled === 0 ? now : handled }, now, running);
 				if (plan.handled === handled) return null;
 				await self.tx(async (tx) => {
 					(await tx.draft(kept)).handled = plan.handled as EpochMs;
@@ -231,5 +231,8 @@ const reportOf = ({ added, changed, dropped, waiting, failures, notes, ...counts
 	dropped: named(dropped),
 	waiting: { count: waiting.length, first: waiting.slice(0, NAMES_SHOWN) },
 	failures: failures.slice(0, NAMES_SHOWN),
-	notes: [...notes],
+	notes:
+		notes.length > NAMES_SHOWN
+			? [...notes.slice(0, NAMES_SHOWN), { kind: "and more like these", about: String(notes.length - NAMES_SHOWN) }]
+			: [...notes],
 });

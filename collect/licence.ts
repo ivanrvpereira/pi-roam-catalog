@@ -40,6 +40,16 @@ function isOpen(licence: string): boolean {
 	);
 }
 
+/** What GitHub too calls a licence it can't name. */
+export const UNCLEAR = "NOASSERTION";
+
+/** The licence a package states: `null` where it states none, unclear where it isn't one name. */
+export function statedLicence(manifest: Readonly<Record<string, unknown>>): string | null {
+	const stated = manifest.license ?? manifest.licenses;
+	if (stated === undefined) return "license" in manifest ? UNCLEAR : null;
+	return typeof stated === "string" && stated.trim() !== "" ? stated : UNCLEAR;
+}
+
 /**
  * `stated`: what the repository and its packages each say, `null` where one says nothing. Every statement has to allow
  * copying: a licence file GitHub can't name (`NOASSERTION`) beside a package that says MIT is not clear.

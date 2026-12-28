@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { chunks, pooled } from "./folder.ts";
-import { Problem } from "./problem.ts";
+import { areTooMany, Problem, reasonOf } from "./problem.ts";
 import type { Run } from "./run.ts";
 import type { RepoFacts } from "./types.ts";
 
@@ -13,19 +13,21 @@ export type Tree = {
 };
 export type Found = { readonly total: number; readonly repos: string[]; readonly next: string | null };
 
-/** What a run asks of GitHub. Repository names go in and come out as `owner/name`. */
+/** `"gone"`: GitHub says that there is no such repository. `"unknown"`: it gave no whole answer. */
+export type Unanswered = "gone" | "unknown";
+
+/** What a run asks of GitHub. A question about one repository that GitHub doesn't answer throws. Repository names go in and come out as `owner/name`. */
 export type GitHub = {
 	searchRepos(query: string, after: string | null): Promise<Found>;
 	searchCode(query: string, page: number): Promise<{ readonly total: number; readonly repos: string[] }>;
-	/** By the name asked for; `null` for a repository that is gone or not public. A renamed one has its new name in it. */
-	facts(repos: readonly string[]): Promise<Map<string, RepoFacts | null>>;
-	evidence(repos: readonly string[]): Promise<Map<string, Evidence>>;
-	/** `null` for an empty repository. */
-	tree(repo: string, head: string): Promise<Tree | null>;
+	/** By the name asked for. A renamed repository has its new name in it, one that isn't public is `"gone"`. */
+	facts(repos: readonly string[]): Promise<Map<string, RepoFacts | Unanswered>>;
+	evidence(repos: readonly string[]): Promise<Map<string, Evidence | Unanswered>>;
+	tree(repo: string, head: string): Promise<Tree>;
 	/** Text by content id; one that is no text is left out. */
 	texts(repo: string, ids: readonly string[]): Promise<Map<string, string>>;
-	/** Commits a fork has that its parent doesn't. */
-	ahead(fork: RepoFacts): Promise<number>;
+	/** Commits a fork has that its parent doesn't; `null` where GitHub doesn't say. */
+	ahead(fork: RepoFacts): Promise<number | null>;
 	file(repo: string, path: string): Promise<string>;
 	/** The signed address GitHub's own page of the README uses for each attached picture, by the picture's id. */
 	attachments(repo: string): Promise<Map<string, string>>;
@@ -79,33 +81,52 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 		return { data, errors };
 	}
 
-	/** One query for several repositories. One GitHub fails to answer for is asked for once more, alone. */
-	async function each(repos: readonly string[], fields: string, size: number): Promise<Map<string, Json | null>> {
-		const answers = new Map<string, Json | null>();
-		const unsure: string[] = [];
-		await pooled(chunks(repos, size), 5, async (some) => {
-			const { data, errors } = await graph(
-				`query{${some.map((repo, at) => `a${at}:${repository(repo)}{${fields}}`).join(" ")}}`,
-			);
-			const gone = new Set(errors.filter(({ type }) => type === "NOT_FOUND").map(({ path }) => path?.[0]));
-			some.forEach((repo, at) => {
-				const found = data[`a${at}`] ?? null;
-				if (found === null && !gone.has(`a${at}`)) unsure.push(repo);
-				else answers.set(repo, found);
+	/** One query for several repositories. One GitHub fails to answer for whole is asked for once more, alone. */
+	async function each(
+		repos: readonly string[],
+		fields: string,
+		size: number,
+	): Promise<Map<string, Json | Unanswered>> {
+		const ask = async (some: readonly string[]): Promise<(readonly [string, Json | Unanswered])[]> => {
+			const aliased = some.map((repo, at) => `a${at}:${repository(repo)}{${fields}}`);
+			const { data, errors } = await graph(`query{${aliased.join(" ")}}`);
+			return some.map((repo, at) => {
+				const about = errors.filter(({ path }) => path === undefined || path[0] === `a${at}`);
+				if (about.some(({ type, path }) => type === "NOT_FOUND" && path?.length === 1)) return [repo, "gone"];
+				const found = data[`a${at}`] as Json | null | undefined;
+				return [repo, about.length > 0 || !found ? "unknown" : found];
 			});
-		});
-		await pooled(unsure, 5, async (repo) => {
-			answers.set(repo, (await graph(`query{a:${repository(repo)}{${fields}}}`)).data.a ?? null);
-		});
+		};
+		const answers = new Map<string, Json | Unanswered>();
+		const askFor = async (some: readonly string[]): Promise<void> => {
+			try {
+				for (const [repo, answer] of await ask(some)) answers.set(repo, answer);
+			} catch (error) {
+				reasonOf(error, signal);
+				for (const repo of some) answers.set(repo, "unknown");
+			}
+		};
+		await pooled(chunks(repos, size), 5, askFor);
+		let unknown = 0;
+		await pooled(
+			repos.filter((repo) => answers.get(repo) === "unknown"),
+			5,
+			async (repo) => {
+				await askFor([repo]);
+				if (answers.get(repo) === "unknown") unknown += 1;
+				if (areTooMany(unknown, repos.length)) throw new Problem("github", `no answer for ${unknown} repositories`);
+			},
+		);
 		return answers;
 	}
 
 	return {
 		async searchRepos(query, after) {
 			const from = after === null ? "" : `,after:${JSON.stringify(after)}`;
-			const { data } = await graph(
+			const { data, errors } = await graph(
 				`query{search(type:REPOSITORY,query:${JSON.stringify(query)},first:100${from}){repositoryCount pageInfo{hasNextPage endCursor} nodes{... on Repository{nameWithOwner}}}}`,
 			);
+			if (!data.search) throw new Problem("github", errors[0]?.message);
 			const { repositoryCount, pageInfo, nodes } = data.search;
 			return {
 				total: repositoryCount,
@@ -117,31 +138,36 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 			await wait(CODE_SEARCH_GAP_MS);
 			const search = new URLSearchParams({ q: query, per_page: "100", page: String(page) });
 			const { text, status } = await api([`search/code?${search}`]);
-			if (status !== 200) return { total: 0, repos: [] };
+			if (status !== 200) throw new Problem("github", `HTTP ${status}`);
 			const { total_count, items } = JSON.parse(text);
 			return { total: total_count, repos: items.map((item: Json) => item.repository.full_name) };
 		},
 		async facts(repos) {
 			const answers = await each(repos, FACTS, 60);
-			return new Map([...answers].map(([repo, answer]) => [repo, answer === null ? null : factsOf(answer)]));
+			return new Map(
+				[...answers].map(([repo, answer]) => [repo, typeof answer === "string" ? answer : factsOf(answer)]),
+			);
 		},
 		async evidence(repos) {
 			const answers = await each(repos, EVIDENCE, 30);
 			return new Map(
 				[...answers].map(([repo, answer]) => [
 					repo,
-					{
-						rootFiles: (answer?.tree?.entries ?? []).map(({ name }: Json) => name),
-						pluginJson: answer?.plugin?.text ?? "",
-						packageJson: answer?.pkg?.text ?? "",
-					},
+					typeof answer === "string"
+						? answer
+						: {
+								rootFiles: (answer.tree?.entries ?? []).map(({ name }: Json) => name),
+								pluginJson: answer.plugin?.text ?? "",
+								packageJson: answer.pkg?.text ?? "",
+							},
 				]),
 			);
 		},
 		async tree(repo, head) {
 			const { text, status } = await api([`repos/${repo}/git/trees/${head}?recursive=1`]);
-			if (status !== 200) return null;
-			const { sha, tree } = JSON.parse(text) as { sha: string; tree: Json[] };
+			if (status !== 200) throw new Problem("github", `no list of files, HTTP ${status}`);
+			const { sha, tree, truncated } = JSON.parse(text) as { sha: string; tree: Json[]; truncated?: boolean };
+			if (truncated) throw new Problem("github", "more files than GitHub lists");
 			const blobs: Record<string, [string, number]> = {};
 			const folders: Record<string, string> = {};
 			for (const { type, path, sha: id, size } of tree) {
@@ -153,12 +179,13 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 		async texts(repo, ids) {
 			const texts = new Map<string, string>();
 			for (const some of chunks(ids, 40)) {
-				const { data } = await graph(
+				const { data, errors } = await graph(
 					`query{r:${repository(repo)}{${some.map((id, at) => `f${at}:object(oid:"${id}"){... on Blob{text}}`).join(" ")}}}`,
 				);
 				some.forEach((id, at) => {
-					const text = data.r?.[`f${at}`]?.text;
-					if (typeof text === "string") texts.set(id, text);
+					const file = data.r?.[`f${at}`];
+					if (!file) throw new Problem("github", errors[0]?.message ?? "a file is missing");
+					if (typeof file.text === "string") texts.set(id, file.text);
 				});
 			}
 			return texts;
@@ -168,7 +195,7 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 			const { data } = await graph(
 				`query{r:${repository(parent.repo)}{defaultBranchRef{compare(headRef:${JSON.stringify(`${owner}:${branch}`)}){aheadBy}}}}`,
 			);
-			return data.r?.defaultBranchRef?.compare?.aheadBy ?? 0;
+			return data.r?.defaultBranchRef?.compare?.aheadBy ?? null;
 		},
 		async file(repo, path) {
 			const { text, status } = await api([
@@ -180,7 +207,8 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 			return text;
 		},
 		async attachments(repo) {
-			const { text } = await api([`repos/${repo}/readme`, "-H", "Accept: application/vnd.github.html+json"]);
+			const { text, status } = await api([`repos/${repo}/readme`, "-H", "Accept: application/vnd.github.html+json"]);
+			if (status !== 200 && status !== 404) throw new Problem("github", `HTTP ${status}`);
 			const addresses = text.matchAll(/https:\/\/private-user-images\.githubusercontent\.com\/[^"\s]+/g);
 			const byId = new Map<string, string>();
 			for (const [address] of addresses) {
@@ -197,9 +225,9 @@ function repository(repo: string): string {
 	return `repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)})`;
 }
 
-function factsOf(answer: Json): RepoFacts | null {
+function factsOf(answer: Json): RepoFacts | "gone" {
 	// The account `gh` is signed in to may see repositories nobody else does.
-	if (answer.isPrivate) return null;
+	if (answer.isPrivate) return "gone";
 	const branch = answer.defaultBranchRef;
 	return {
 		repo: answer.nameWithOwner,

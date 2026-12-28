@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AskModel, askAll, summaryOf } from "../collect/questions.ts";
+import { type Asking, type AskModel, askAll, summaryOf } from "../collect/questions.ts";
+import type { Answer } from "../collect/types.ts";
 
 const good = {
 	category: "Git & code review",
@@ -31,18 +32,50 @@ describe("a model's description is taken only if it", () => {
 		});
 });
 
-it("asks once more for what got no usable answer, and leaves the rest without one", async () => {
-	const asked: number[][] = [];
-	const model: AskModel = async ({ user }) => {
-		const items = (JSON.parse(user).items as { i: number }[]).map(({ i }) => i);
-		asked.push(items);
-		const answers = items.flatMap((i) => (i === 0 || (i === 1 && asked.length > 1) ? [{ i, ...good }] : []));
-		return `Here you are:\n${JSON.stringify({ answers })}`;
+describe("asking a model", () => {
+	const asking = (ask: AskModel, more: Partial<Asking<Answer>> = {}) => {
+		const answers = new Map<number, Answer>();
+		const answered = (at: number, answer: Answer) => void answers.set(at, answer);
+		const how = { ask, accept: summaryOf, answered, mayAsk: () => true, signal: undefined, ...more };
+		return { answers, failure: askAll("summary", ["a", "b", "c"].map(question), how) };
 	};
-	const { answers } = await askAll("summary", ["a", "b", "c"].map(question), summaryOf, model);
-	assert.deepEqual(asked, [
-		[0, 1, 2],
-		[1, 2],
-	]);
-	assert.deepEqual([...answers.keys()], [0, 1]);
+	const titleIn = (user: string): string => (JSON.parse(user) as { title: string }).title;
+
+	it("is about one text at a time, once more where the answer is of no use", async () => {
+		const asked: string[] = [];
+		const { answers, failure } = asking(async ({ user }) => {
+			const title = titleIn(user);
+			asked.push(title);
+			const isGood = title === "a" || (title === "b" && asked.length > 3);
+			return isGood ? `Here you are:\n${JSON.stringify(good)}` : "I'd rather not.";
+		});
+		assert.equal(await failure, null);
+		assert.deepEqual(asked, ["a", "b", "c", "b", "c"]);
+		assert.deepEqual([...answers.keys()], [0, 1]);
+	});
+
+	it("ends when the run is stopped, whatever error the model's code then throws", async () => {
+		const stopped = new AbortController();
+		const { failure } = asking(
+			async () => {
+				stopped.abort(new Error("the server stops"));
+				throw new Error("released");
+			},
+			{ signal: stopped.signal },
+		);
+		await assert.rejects(failure, /the server stops/);
+	});
+
+	it("goes on past one request that fails or takes too long, and says why it failed", async () => {
+		const { answers, failure } = asking(async ({ user }) => {
+			if (titleIn(user) === "b") throw new DOMException("The operation timed out", "AbortError");
+			return JSON.stringify(good);
+		});
+		assert.equal(await failure, "The operation timed out");
+		assert.deepEqual([...answers.keys()], [0, 2]);
+	});
+
+	it("takes no answer that repeats something like a secret", () => {
+		assert.equal(summaryOf({ ...good, summary: `Uses the token ghp_${"a1B2".repeat(9)} for you.` }), null);
+	});
 });

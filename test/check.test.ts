@@ -17,8 +17,18 @@ beforeEach(async () => {
 });
 afterEach(() => w.close());
 
-const kinds = (published: number | null = null, allowDrop = false) =>
-	check(w.folder, { published, curation: NO_CURATION, allowDrop }).failures.map(({ kind }) => kind);
+const failures = (more: string[] = [], allowDrop = false) => {
+	const published = [...readable().map(({ id }) => id), ...more];
+	return check(w.folder, { published, curation: NO_CURATION, allowDrop });
+};
+const readable = () => {
+	try {
+		return readCatalog(w);
+	} catch {
+		return [];
+	}
+};
+const kinds = (more?: string[], allowDrop?: boolean) => failures(more, allowDrop).map(({ kind }) => kind);
 
 function rewrite(change: (entries: CatalogEntry[]) => unknown): void {
 	const entries = readCatalog(w);
@@ -29,9 +39,11 @@ function rewrite(change: (entries: CatalogEntry[]) => unknown): void {
 
 describe("the check refuses a page", () => {
 	it("that lost more than a tenth of its entries, unless a person allows it", () => {
-		assert.deepEqual(kinds(11), []);
-		assert.deepEqual(kinds(12), ["too many entries gone"]);
-		assert.deepEqual(kinds(12, true), []);
+		assert.deepEqual(kinds(["ben/a#"]), []);
+		assert.deepEqual(failures(["ben/a#", "ben/b#"]), [
+			{ kind: "too many entries gone", about: "12 → 10, without ben/a#, ben/b#" },
+		]);
+		assert.deepEqual(kinds(["ben/a#", "ben/b#"], true), []);
 	});
 	it("with an entry without a category or summary", () => {
 		rewrite((entries) => {
@@ -39,6 +51,17 @@ describe("the check refuses a page", () => {
 			Object.assign(entries[1]!, { summary: " " });
 		});
 		assert.deepEqual(kinds(), ["no category", "no summary"]);
+	});
+	it("with an install command nobody but this catalogue would write", () => {
+		for (const install of [
+			"pi-roam plugin install git:github.com/ann/plugin-0 && id",
+			"pi-roam plugin install git:github.com/eve/other",
+			"pi-roam plugin install npm:one two",
+			"git clone https://github.com/ann/plugin-0\ncd plugin-0\npi-roam plugin install ./a/../../b",
+		]) {
+			rewrite((entries) => Object.assign(entries[0]!, { install }));
+			assert.deepEqual(kinds(), ["install command not plain"], install);
+		}
 	});
 	it("whose picture is missing", () => {
 		rmSync(w.folder.site(readCatalog(w)[0]!.thumb!));
@@ -55,8 +78,7 @@ describe("the check refuses a page", () => {
 	it("with something that looks like a secret, without repeating it", () => {
 		const secret = `ghp_${"a1B2".repeat(9)}`;
 		rewrite((entries) => Object.assign(entries[0]!, { description: `Set TOKEN=${secret}` }));
-		const { failures } = check(w.folder, { published: null, curation: NO_CURATION });
-		assert.deepEqual(new Set(failures.map(({ kind }) => kind)), new Set(["possible secret"]));
-		assert.ok(!JSON.stringify(failures).includes(secret));
+		assert.deepEqual(new Set(kinds()), new Set(["possible secret"]));
+		assert.ok(!JSON.stringify(failures()).includes(secret));
 	});
 });

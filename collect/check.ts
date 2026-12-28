@@ -2,24 +2,20 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { PAGE_DATA, PAGE_FILES } from "./build.ts";
-import { CATEGORIES } from "./categories.ts";
-import { type Curation, isEntryRemoved } from "./curation.ts";
-import { FIRST_DAY } from "./discover.ts";
+import type { Curation } from "./curation.ts";
+import { entryProblems, isPictureFile } from "./entry-problems.ts";
 import { type Folder, readJson, write } from "./folder.ts";
 import { secretsIn } from "./secrets.ts";
 import type { CatalogEntry } from "./types.ts";
 
 const DROP_MAX = 0.1;
+const DROPPED_NAMED = 50;
 /** GitHub Pages takes no site over 1 GB. */
 const SITE_MAX_BYTES = 900 * 1024 * 1024;
 const DATA_FILES = ["answers", "catalog", "excluded", "pictures", "repos"].map((name) => `data/${name}.json`);
 const PLAIN_FILES = new Set([...PAGE_FILES, ...DATA_FILES, "data.js", ".nojekyll"]);
 const TEXT = /\.(html|css|js|json|svg)$/;
-/** The only hosts the page's policy lets a picture come from. */
-const PICTURE_HOSTS = /^https:\/\/(github\.com|(raw|media|user-images)\.githubusercontent\.com|[\w-]+\.github\.io)\//;
-
 export type Failure = { readonly kind: string; readonly about: string };
-export type Checked = { readonly failures: Failure[]; readonly entries: number; readonly bytes: number };
 
 export function siteFiles(folder: Folder): string[] {
 	if (!existsSync(folder.site())) return [];
@@ -39,14 +35,16 @@ export function digestOf(folder: Folder): string {
 	return digest.digest("hex");
 }
 
-/**
- * Looks at the built page before anyone can publish it, and notes the content that passed. `published`: how many
- * entries the public page has now, `null` before the first time. `allowDrop`: a person has looked at a large drop.
- */
-export function check(
-	folder: Folder,
-	{ published, curation, allowDrop = false }: { published: number | null; curation: Curation; allowDrop?: boolean },
-): Checked {
+export type Expected = {
+	/** The entries the public page has now, by id. */
+	readonly published: readonly string[];
+	readonly curation: Curation;
+	/** A person has looked at a large drop. */
+	readonly allowDrop?: boolean;
+};
+
+/** Looks at the built page before anyone can publish it, and notes the content that passed. */
+export function check(folder: Folder, { published, curation, allowDrop = false }: Expected): Failure[] {
 	const failures: Failure[] = [];
 	const fail = (kind: string, about = "") => failures.push({ kind, about });
 	const passed = folder.work("checked.json");
@@ -58,8 +56,13 @@ export function check(
 
 	const entries = entriesIn(folder, fail);
 	if (entries.length === 0) fail("no entries");
-	if (published !== null && !allowDrop && entries.length < published * (1 - DROP_MAX))
-		fail("too many entries gone", `${published} → ${entries.length}`);
+	if (!allowDrop && entries.length < published.length * (1 - DROP_MAX)) {
+		const there = new Set(entries.map(({ id }) => id));
+		const gone = published.filter((id) => !there.has(id));
+		const more = gone.length > DROPPED_NAMED ? ` and ${gone.length - DROPPED_NAMED} more` : "";
+		const names = gone.slice(0, DROPPED_NAMED).join(", ");
+		fail("too many entries gone", `${published.length} → ${entries.length}, without ${names}${more}`);
+	}
 
 	const referenced = new Set<string>();
 	const seen = new Set<string>();
@@ -67,15 +70,12 @@ export function check(
 		const about = typeof entry.id === "string" ? entry.id : "an entry without an id";
 		if (seen.has(about)) fail("id used twice", about);
 		seen.add(about);
-		for (const problem of problemsOf(entry)) fail(problem, about);
-		if (isEntryRemoved(curation, String(entry.repo), String(entry.path))) fail("removed entry is back", about);
+		for (const problem of entryProblems(entry, curation)) fail(problem, about);
 		const shown = Array.isArray(entry.images) ? entry.images : [];
-		for (const picture of [...shown.map((each) => ("file" in each ? each.file : each.url)), entry.thumb]) {
-			if (picture === null || picture === undefined) continue;
-			if (/^(images|thumbs)\/[^/\\]+$/.test(picture)) {
-				referenced.add(picture);
-				if (!present.has(picture) || statSync(folder.site(picture)).size === 0) fail("picture missing", about);
-			} else if (!PICTURE_HOSTS.test(picture)) fail("picture from another host", about);
+		for (const picture of [...shown.map((each) => ("file" in each ? each.file : null)), entry.thumb]) {
+			if (typeof picture !== "string" || !isPictureFile(picture)) continue;
+			referenced.add(picture);
+			if (!present.has(picture) || statSync(folder.site(picture)).size === 0) fail("picture missing", about);
 		}
 	}
 
@@ -90,7 +90,7 @@ export function check(
 	if (bytes > SITE_MAX_BYTES) fail("page too large", `${Math.round(bytes / 1024 / 1024)} MB`);
 
 	if (failures.length === 0) write(passed, JSON.stringify({ digest: digestOf(folder) }));
-	return { failures, entries: entries.length, bytes };
+	return failures;
 }
 
 export const isChecked = (folder: Folder): boolean =>
@@ -109,27 +109,4 @@ function entriesIn(folder: Folder, fail: (kind: string, about?: string) => void)
 	}
 	fail("data not valid");
 	return [];
-}
-
-function problemsOf(entry: Partial<CatalogEntry>): string[] {
-	const problems: string[] = [];
-	const { id, type, repo, url, title, createdAt, pushedAt, stars, category, summary, tags, images } = entry;
-	const isDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
-	const valid =
-		typeof id === "string" &&
-		(type === "plugin" || type === "project") &&
-		/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") &&
-		(url === `https://github.com/${repo}` || url?.startsWith(`https://github.com/${repo}/tree/`)) &&
-		typeof title === "string" &&
-		title !== "" &&
-		isDate(createdAt) &&
-		isDate(pushedAt) &&
-		Number.isInteger(stars) &&
-		Array.isArray(tags) &&
-		Array.isArray(images);
-	if (!valid) problems.push("entry not valid");
-	if ((createdAt ?? "") < FIRST_DAY) problems.push("repository too old");
-	if (!(CATEGORIES as readonly (string | undefined)[]).includes(category)) problems.push("no category");
-	if (typeof summary !== "string" || summary.trim() === "") problems.push("no summary");
-	return problems;
 }

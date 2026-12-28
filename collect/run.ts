@@ -5,12 +5,15 @@ import { Problem } from "./problem.ts";
 
 export type Ran = { readonly code: number; readonly stdout: Buffer; readonly stderr: string };
 export type RunOptions = {
-	readonly cwd?: string;
 	readonly env?: Readonly<Record<string, string>>;
 	readonly signal?: AbortSignal | undefined;
+	/** Ends the program after this time, with the exit code `TIMED_OUT`. */
+	readonly timeoutMs?: number;
 };
 export type Run = (program: string, args: readonly string[], options?: RunOptions) => Promise<Ran>;
 
+/** What `timeout` of the coreutils answers too. */
+export const TIMED_OUT = 124;
 const TIMEOUT_MS = 10 * 60_000;
 const MAX_BYTES = 256 * 1024 * 1024;
 
@@ -31,15 +34,14 @@ export function programEnv(extra: Readonly<Record<string, string>> = {}): NodeJS
 	};
 }
 
-export const runProgram: Run = (program, args, { cwd, env, signal } = {}) =>
+export const runProgram: Run = (program, args, { env, signal, timeoutMs = TIMEOUT_MS } = {}) =>
 	new Promise((resolve, reject) => {
-		const limit = AbortSignal.timeout(TIMEOUT_MS);
-		const child = spawn(program, args, {
-			env: programEnv(env),
-			stdio: ["ignore", "pipe", "pipe"],
-			signal: signal === undefined ? limit : AbortSignal.any([signal, limit]),
-			...(cwd === undefined ? {} : { cwd }),
-		});
+		const child = spawn(program, args, { env: programEnv(env), stdio: ["ignore", "pipe", "pipe"], signal });
+		let isTimedOut = false;
+		const limit = setTimeout(() => {
+			isTimedOut = true;
+			child.kill("SIGKILL");
+		}, timeoutMs);
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
 		let size = 0;
@@ -49,12 +51,17 @@ export const runProgram: Run = (program, args, { cwd, env, signal } = {}) =>
 			else out.push(chunk);
 		});
 		child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-		child.on("error", (error: NodeJS.ErrnoException) =>
-			reject(error.code === "ENOENT" ? new Problem("program-missing", program) : error),
-		);
-		child.on("close", (code) =>
-			resolve({ code: code ?? 1, stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString("utf8") }),
-		);
+		child.on("error", (error: NodeJS.ErrnoException) => {
+			clearTimeout(limit);
+			reject(error.code === "ENOENT" ? new Problem("program-missing", program) : error);
+		});
+		child.on("close", (code) => {
+			clearTimeout(limit);
+			const stderr = Buffer.concat(err).toString("utf8");
+			if (isTimedOut)
+				resolve({ code: TIMED_OUT, stdout: Buffer.alloc(0), stderr: `${stderr}\n${program} timed out` });
+			else resolve({ code: code ?? 1, stdout: Buffer.concat(out), stderr });
+		});
 	});
 
 export type Program = "git" | "gh" | "cwebp" | "gif2webp" | "webpmux";

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
+import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
-import { updaterAt } from "../collect/update.ts";
-import { curate, plugin, readCatalog, type World, world } from "./world.ts";
+import { MODEL_REQUESTS_MAX, updaterAt } from "../collect/update.ts";
+import { curate, PNG, plugin, type Repo, readCatalog, type World, world } from "./world.ts";
 
 const REPO = "someone/catalogue";
 let w: World;
@@ -65,14 +66,31 @@ describe("which repositories are looked into", () => {
 		const notes = { repo: "ann/notes", createdAt: "2026-12-20T00:00:00Z", files: { "README.md": "Notes" } };
 		w = world(notes);
 		await update();
-		assert.deepEqual([ids(), w.asked], [[], [["ann/notes"]]]);
+		assert.deepEqual([ids(), w.asked], [[], ["ann/notes"]]);
 		assert.ok(!w.read.includes("tree ann/notes"));
 		forget();
 		await update();
 		assert.deepEqual(w.asked, []);
 		notes.files["README.md"] = "Notes on Pi Roam";
 		await update();
-		assert.deepEqual(w.asked, [["ann/notes"]]);
+		assert.deepEqual(w.asked, ["ann/notes"]);
+	});
+});
+
+describe("a repository's own words", () => {
+	it("may link a picture with any spelling of GitHub's address", async () => {
+		const readme =
+			"![Panel](https://GitHub.com/ann/one/blob/main/docs/a.png) ![Two](http://WWW.github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555)";
+		w = world(plugin("ann/one", { licence: null, files: { "README.md": readme } }));
+		const fetchPicture = async (address: string) => Buffer.concat([PNG, Buffer.from(address)]);
+		assert.deepEqual((await update({ ...w.tools(), fetchPicture })).failures, []);
+		assert.deepEqual(
+			readCatalog(w)[0]!.images.map((image) => "url" in image && image.url),
+			[
+				"https://raw.githubusercontent.com/ann/one/main/docs/a.png",
+				"https://github.com/user-attachments/assets/11111111-2222-3333-4444-555555555555",
+			],
+		);
 	});
 });
 
@@ -98,7 +116,7 @@ describe("the next run", () => {
 		w.repos[1]!.files["README.md"] = "# Two\n\nIt counts twice.";
 		await update();
 		assert.deepEqual(w.read, ["tree ann/two", "texts ann/two"]);
-		assert.deepEqual(w.asked, [["The two"]]);
+		assert.deepEqual(w.asked, ["The two"]);
 	});
 
 	it("keeps the old description while no model answers, and lets a new plugin wait", async () => {
@@ -112,14 +130,51 @@ describe("the next run", () => {
 		assert.deepEqual(result.failures, []);
 	});
 
+	it("lets a new plugin wait with its pictures", async () => {
+		w = world(plugin("ann/one"));
+		await update();
+		w.repos.push(plugin("ann/two", { files: { "docs/screenshot.png": "a picture" } }));
+		assert.deepEqual((await update(w.tools(null))).failures, []);
+		await update();
+		assert.equal(readCatalog(w)[1]!.images.length, 1);
+	});
+
+	it("asks no more than a run may, new entries first, and leaves the rest for the one after", async () => {
+		w = world(plugin("ann/a-changed"));
+		await update();
+		w.repos[0]!.files["README.md"] = "# Changed\n\nIt counts better.";
+		w.repos.push(...Array.from({ length: MODEL_REQUESTS_MAX + 5 }, (_, at) => plugin(`ann/new-${at}`)));
+		forget();
+		const result = await update();
+		assert.deepEqual([w.asked.length, result.waiting.length], [MODEL_REQUESTS_MAX, 5]);
+		assert.ok(!w.asked.includes("The a-changed"));
+		assert.match(JSON.stringify(result.notes), /left for the next run/);
+		forget();
+		assert.deepEqual([(await update()).waiting, w.asked.length], [[], 6]);
+	});
+
+	it("asks again for what a stopped run was asking about", async () => {
+		w = world(plugin("ann/one"));
+		const stopped = new AbortController();
+		const askModel = async () => {
+			stopped.abort(new Error("the server stops"));
+			throw new Error("released");
+		};
+		await assert.rejects(update({ ...w.tools(askModel), signal: stopped.signal }), /the server stops/);
+		await update();
+		assert.deepEqual([ids(), w.asked], [["ann/one#"], ["The one"]]);
+	});
+
 	it("goes on after an interruption with what is missing", async () => {
 		w = world(plugin("ann/one"));
-		const cutOff = w.tools();
+		const stopped = new AbortController();
+		const cutOff = { ...w.tools(), signal: stopped.signal };
 		cutOff.pictures.thumb = async () => {
-			throw new Error("the machine stopped");
+			stopped.abort(new Error("the machine stopped"));
+			throw new Error("killed");
 		};
 		w.repos[0]!.files["docs/screenshot.png"] = "a picture";
-		await assert.rejects(update(cutOff), /stopped/);
+		await assert.rejects(update(cutOff), /the machine stopped/);
 		forget();
 		await update();
 		assert.deepEqual(ids(), ["ann/one#"]);
@@ -149,6 +204,22 @@ describe("pictures", () => {
 		],
 		["the package says UNLICENSED", withPicture(null, { "package.json": '{"license":"UNLICENSED"}' })],
 		["the licence forbids commercial use", withPicture(null, { "package.json": '{"license":"MIT-NC"}' })],
+		[
+			"the package of an MIT repository says UNLICENSED",
+			withPicture("MIT", { "package.json": '{"license":"UNLICENSED"}' }),
+		],
+		[
+			"the package of an MIT repository says CC-BY-NC",
+			withPicture("MIT", { "package.json": '{"license":"CC-BY-NC-4.0"}' }),
+		],
+		[
+			"the package states its licence in no known way",
+			withPicture("MIT", { "package.json": '{"license":{"type":"UNLICENSED"}}' }),
+		],
+		[
+			"the package states its licence in the old way",
+			withPicture("MIT", { "package.json": '{"licenses":[{"type":"CC-BY-NC-4.0"}]}' }),
+		],
 	] as const)
 		it(`are shown from GitHub and not kept where ${name}`, async () => {
 			w = world(repo);
@@ -165,4 +236,156 @@ describe("pictures", () => {
 		await update();
 		assert.deepEqual(kept(), []);
 	});
+});
+
+describe("a removal", () => {
+	const inFolder = (folder: string) => ({
+		[`${folder}/plugin.json`]: JSON.stringify({ name: `ann.${folder}`, title: folder }),
+		[`${folder}/README.md`]: `# ${folder}`,
+	});
+	const forPi = { "package.json": JSON.stringify({ peerDependencies: { "@earendil-works/pi-roam": "*" } }) };
+	const two = (more: object = {}): Repo => ({
+		repo: "ann/tools",
+		createdAt: "2026-12-20T10:00:00Z",
+		description: "Tools",
+		files: { ...forPi, ...inFolder("one"), ...inFolder("two") },
+		...more,
+	});
+
+	it("of one plugin holds after its repository is renamed", async () => {
+		w = world(two());
+		await update();
+		curate(w, "removed.json", [{ repo: "Ann/Tools", path: "one/", why: "asked by the author" }]);
+		for (const now of [two(), two({ repo: "ann/renamed", before: "ann/tools" })]) {
+			w.repos = [now];
+			assert.deepEqual([(await update()).failures, ids()], [[], [`${now.repo}#two`]]);
+		}
+	});
+
+	it("of a repository's only plugin doesn't bring the repository back as a project", async () => {
+		w = world(plugin("ann/kept"), two({ files: { ...forPi, ...inFolder("one") } }));
+		curate(w, "removed.json", [{ repo: "ann/tools", path: "one", why: "asked by the author" }]);
+		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/kept#"]]);
+		assert.doesNotMatch(readFileSync(w.folder.site("data", "excluded.json"), "utf8"), /ann\/tools/);
+	});
+
+	it("whose repository GitHub can't name now stops the run rather than being missed", async () => {
+		w = world(plugin("ann/kept"), two());
+		curate(w, "removed.json", [{ repo: "ann/tools", why: "asked by the author" }]);
+		w.failing.add("facts ann/tools");
+		await assert.rejects(update(), (error) => error instanceof Problem && error.kind === "github");
+	});
+});
+
+describe("one repository doesn't stop a run", () => {
+	const manifest = (name: unknown, title: unknown = "Title", more: object = {}) => ({
+		"plugin.json": JSON.stringify({ $schema: "pi-roam-plugin.schema.json", name, title, ...more }),
+	});
+	const token = `ghp_${"a1B2".repeat(9)}`;
+	const cases: Record<string, Partial<Repo>> = {
+		"a name every object has": { files: manifest("constructor") },
+		"another name every object has": { files: manifest("__proto__", { toString: 1 }) },
+		"a blank name and title": { files: manifest(" ", "\u200b") },
+	};
+	for (const [what, more] of Object.entries(cases))
+		it(`with ${what}: it is listed`, async () => {
+			w = world(plugin("ann/kept"), plugin("eve/odd", more));
+			const { failures } = await update();
+			assert.deepEqual([failures, ids()], [[], ["ann/kept#", "eve/odd#"]]);
+			for (const { title, name } of readCatalog(w)) assert.match(title + name, /\w/);
+		});
+
+	it("with something that looks like a secret: its entry stays out, with a note that doesn't repeat it", async () => {
+		w = world(plugin("ann/kept"), plugin("eve/odd", { files: manifest("eve.odd", "Odd", { description: token }) }));
+		const result = await update();
+		assert.deepEqual([result.failures, ids()], [[], ["ann/kept#"]]);
+		assert.match(result.notes.map(({ kind, about }) => `${kind} ${about}`).join("\n"), /entry left out eve\/odd#/);
+		assert.doesNotMatch(JSON.stringify(result), new RegExp(token));
+	});
+
+	it("with a secret in a folder's or picture's name: nothing of it reaches the page's files", async () => {
+		w = world(
+			plugin("ann/kept"),
+			plugin("eve/odd", {
+				files: { [`${token}/plugin.json`]: '{"name":"x"}', [`docs/screenshot-${token}.png`]: "a" },
+			}),
+		);
+		assert.deepEqual((await update()).failures, []);
+	});
+
+	it("with a README made to take long", { timeout: 20_000 }, async () => {
+		const readmes = ["![](", "![", "<img ", "[\n", "\n", "# [a]("].map((part) => part.repeat(390_000 / part.length));
+		w = world(
+			plugin("ann/kept"),
+			...readmes.map((text, at) => plugin(`eve/${at}`, { files: { "README.md": text } })),
+		);
+		assert.deepEqual([(await update()).failures, ids().length], [[], 7]);
+	});
+
+	it("with files GitHub gives no answer for: its entry stays as it was, and it is read the next time", async () => {
+		w = world(plugin("ann/one"), plugin("ann/two"));
+		await update();
+		for (const call of ["tree ann/two", "texts ann/two", "facts ann/two"]) {
+			w.repos[1]!.files["README.md"] = `# Two\n\nChanged, but no ${call}.`;
+			w.failing.add(call);
+			forget();
+			const result = await update();
+			assert.deepEqual([result.failures, ids(), w.asked], [[], ["ann/one#", "ann/two#"], []]);
+			assert.match(JSON.stringify(result.notes), /ann\/two/);
+			w.failing.clear();
+			await update();
+			assert.deepEqual([w.asked, ids()], [["The two"], ["ann/one#", "ann/two#"]]);
+		}
+	});
+
+	it("also on a machine that knows only the published page", async () => {
+		w = world(plugin("ann/one"), plugin("ann/two", { files: { "docs/screenshot.png": "a picture" } }));
+		await update();
+		const before = readCatalog(w);
+		rmSync(w.folder.work(), { recursive: true });
+		w.failing.add("tree ann/two");
+		const result = await update();
+		assert.deepEqual([result.failures, readCatalog(w)], [[], before]);
+		w.failing.clear();
+		forget();
+		await update();
+		assert.deepEqual([readCatalog(w), w.asked], [before, []]);
+	});
+
+	it("but many without an answer do, and the page stays", async () => {
+		w = world(...Array.from({ length: 20 }, (_, at) => plugin(`ann/plugin-${at}`)));
+		for (let at = 0; at < 10; at++) w.failing.add(`tree ann/plugin-${at}`);
+		await assert.rejects(update(), (error) => error instanceof Problem && error.kind === "github");
+	});
+});
+
+describe("pi-roam-directory", () => {
+	const listing = {
+		id: "notes",
+		repo_url: "https://github.com/ann/notes",
+		category: null,
+		notes: null,
+		install_cmd: null,
+	};
+	for (const [what, content] of [
+		["is gone", null],
+		["is no JSON", "<html>"],
+		["has another shape", '{"plugins":[]}'],
+		["has other fields", '[{"name":"notes","url":"https://github.com/ann/notes"}]'],
+	] as const)
+		it(`that ${what} is noted, and what only it named stays`, async () => {
+			w = world(plugin("ann/one"), {
+				repo: "ann/notes",
+				createdAt: "2026-12-20T00:00:00Z",
+				files: { "README.md": "# Notes" },
+			});
+			w.directory = JSON.stringify([listing]);
+			await update();
+			assert.deepEqual(ids(), ["ann/notes#", "ann/one#"]);
+			if (content === null) w.failing.add("file");
+			else w.directory = content;
+			const result = await update();
+			assert.deepEqual([result.failures, ids()], [[], ["ann/notes#", "ann/one#"]]);
+			assert.match(JSON.stringify(result.notes), /pi-roam-directory/);
+		});
 });

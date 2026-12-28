@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Run } from "./run.ts";
+import { type Run, TIMED_OUT } from "./run.ts";
 
 export type PictureType = "png" | "jpg" | "gif" | "webp";
 export type Measure = {
@@ -14,7 +14,8 @@ export type Measure = {
 
 /** Reads and converts pictures. Files are strangers': only `cwebp`, `gif2webp` and `webpmux` open them. */
 export type Pictures = {
-	measure(picture: Uint8Array, type: PictureType): Promise<Measure | null>;
+	/** Answers why where it can't be used. */
+	measure(picture: Uint8Array, type: PictureType): Promise<Measure | string>;
 	/** A still WebP at most `STILL_WIDTH` wide. `at`: which part of an animation to show, 0 to 1. */
 	still(picture: Uint8Array, type: PictureType, at?: number): Promise<Uint8Array | null>;
 	thumb(still: Uint8Array): Promise<Uint8Array | null>;
@@ -28,6 +29,14 @@ export function typeOf(bytes: Uint8Array): PictureType | null {
 	return /^RIFF.{4}WEBP/s.test(head.toString("latin1")) ? "webp" : null;
 }
 
+/** No program opens a picture that says it is larger: a few bytes can ask for hours of work and all memory. */
+const SIDE_MAX = 16_383;
+const PIXELS_MAX = 40_000_000;
+const FRAMES_MAX = 1000;
+const PIXELS_OF_ALL_FRAMES_MAX = 1_500_000_000;
+const PROGRAM_TIMEOUT_MS = 120_000;
+const TOO_LARGE = "too large";
+const NO_PICTURE = "not a whole picture";
 const STILL_WIDTH = 1200;
 const THUMB_WIDTH = 760;
 const THUMB_MAX_RATIO = 1.1;
@@ -35,7 +44,8 @@ const THUMB_MAX_RATIO = 1.1;
 const LOOKED_AT = [0.35, 0.55, 0.75, 0.92];
 
 export function webpPictures(run: Run, signal?: AbortSignal): Pictures {
-	const done = async (program: string, ...args: string[]) => (await run(program, args, { signal })).code === 0;
+	const limits = { signal, timeoutMs: PROGRAM_TIMEOUT_MS };
+	const done = async (program: string, ...args: string[]) => (await run(program, args, limits)).code === 0;
 
 	async function inFolder<T>(work: (path: (name: string) => string) => Promise<T>): Promise<T> {
 		const folder = mkdtempSync(join(tmpdir(), "catalog-picture-"));
@@ -47,15 +57,16 @@ export function webpPictures(run: Run, signal?: AbortSignal): Pictures {
 	}
 
 	/** A GIF or WebP as WebP, every frame of a GIF whole. */
-	async function asWebp(path: (name: string) => string, given: string): Promise<string | null> {
-		if (given.endsWith(".webp")) return given;
+	async function asWebp(path: (name: string) => string, given: string): Promise<{ file: string } | string> {
+		if (given.endsWith(".webp")) return { file: given };
 		const made = path("made.webp");
 		const options = ["-quiet", "-lossy", "-q", "90", "-m", "2", "-kmin", "0", "-kmax", "1"];
-		return (await done("gif2webp", ...options, given, "-o", made)) ? made : null;
+		const { code } = await run("gif2webp", [...options, given, "-o", made], limits);
+		return code === 0 ? { file: made } : code === TIMED_OUT ? "takes too long to convert" : NO_PICTURE;
 	}
 
 	async function info(file: string): Promise<Measure | null> {
-		const { stdout } = await run("webpmux", ["-info", file], { signal });
+		const { stdout } = await run("webpmux", ["-info", file], limits);
 		const text = stdout.toString("utf8");
 		const canvas = /Canvas size:? (\d+) x (\d+)/.exec(text);
 		if (canvas === null) return null;
@@ -91,26 +102,31 @@ export function webpPictures(run: Run, signal?: AbortSignal): Pictures {
 	return {
 		measure: (picture, type) =>
 			inFolder(async (path) => {
-				if (type === "png" || type === "jpg") {
-					const size = sizeOf(Buffer.from(picture));
-					return size.width === 0 ? null : { ...size, frames: 1, pieces: false };
+				if (type !== "webp") {
+					const said = saysOf(Buffer.from(picture), type);
+					if (said.width === 0 || said.height === 0 || said.frames === 0) return NO_PICTURE;
+					if (isTooLarge(said)) return TOO_LARGE;
+					if (type !== "gif") return { ...said, pieces: false };
 				}
 				const given = path(`given.${type}`);
 				writeFileSync(given, picture);
-				const file = await asWebp(path, given);
-				return file === null ? null : info(file);
+				const made = await asWebp(path, given);
+				if (typeof made === "string") return made;
+				const measured = await info(made.file);
+				return measured === null ? NO_PICTURE : isTooLarge(measured) ? TOO_LARGE : measured;
 			}),
 		still: (picture, type, at) =>
 			inFolder(async (path) => {
 				const given = path(`given.${type}`);
 				writeFileSync(given, picture);
 				let source = given;
-				let { width } = sizeOf(Buffer.from(picture));
-				if (type === "gif" || type === "webp") {
-					const file = await asWebp(path, given);
-					const measured = file === null ? null : await info(file);
-					if (file === null || measured === null) return null;
-					source = measured.frames > 1 ? await bestFrame(path, file, measured, at) : file;
+				let width: number;
+				if (type === "png" || type === "jpg") width = saysOf(Buffer.from(picture), type).width;
+				else {
+					const made = await asWebp(path, given);
+					const measured = typeof made === "string" ? null : await info(made.file);
+					if (typeof made === "string" || measured === null) return null;
+					source = measured.frames > 1 ? await bestFrame(path, made.file, measured, at) : made.file;
 					width = measured.width;
 				}
 				const resize = width > STILL_WIDTH ? ["-resize", String(STILL_WIDTH), "0"] : [];
@@ -136,14 +152,48 @@ export function webpPictures(run: Run, signal?: AbortSignal): Pictures {
 	};
 }
 
-/** The size a PNG or JPEG states. */
-export function sizeOf(bytes: Buffer): { readonly width: number; readonly height: number } {
-	if (typeOf(bytes) === "png") return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+type Said = { readonly width: number; readonly height: number; readonly frames: number };
+
+const isTooLarge = ({ width, height, frames }: Said): boolean =>
+	Math.max(width, height) > SIDE_MAX ||
+	width * height > PIXELS_MAX ||
+	frames > FRAMES_MAX ||
+	width * height * frames > PIXELS_OF_ALL_FRAMES_MAX;
+
+/** What a PNG, JPEG or GIF says about itself, read from its headers alone. All 0 where it says nothing. */
+function saysOf(bytes: Buffer, type: PictureType): Said {
+	if (type === "gif") return gifSays(bytes);
+	if (type === "png")
+		return bytes.length < 24 ? NOTHING : { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), frames: 1 };
 	for (let at = 2; at + 9 < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
 		const marker = bytes[at + 1]!;
 		if (bytes[at] !== 0xff) break;
 		const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
-		if (isFrame) return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
+		if (isFrame) return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5), frames: 1 };
 	}
-	return { width: 0, height: 0 };
+	return NOTHING;
+}
+const NOTHING: Said = { width: 0, height: 0, frames: 0 };
+
+/** The size is the canvas's, or a frame's that is larger than it. */
+function gifSays(bytes: Buffer): Said {
+	if (bytes.length < 13) return NOTHING;
+	const colours = (flags: number) => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
+	let [width, height, frames] = [bytes.readUInt16LE(6), bytes.readUInt16LE(8), 0];
+	let at = 13 + colours(bytes[10]!);
+	const skipBlocks = () => {
+		while (at < bytes.length && bytes[at] !== 0) at += bytes[at]! + 1;
+		at += 1;
+	};
+	while (at + 9 < bytes.length) {
+		if (bytes[at] === 0x21) at += 2;
+		else if (bytes[at] === 0x2c) {
+			frames += 1;
+			width = Math.max(width, bytes.readUInt16LE(at + 1) + bytes.readUInt16LE(at + 5));
+			height = Math.max(height, bytes.readUInt16LE(at + 3) + bytes.readUInt16LE(at + 7));
+			at += 11 + colours(bytes[at + 9]!);
+		} else break;
+		skipBlocks();
+	}
+	return { width, height, frames };
 }

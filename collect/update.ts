@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { build } from "./build.ts";
 import { check, type Failure } from "./check.ts";
-import { readCuration } from "./curation.ts";
+import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos } from "./fetch.ts";
@@ -9,12 +9,13 @@ import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords }
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
-import { Problem } from "./problem.ts";
+import { type Note, Problem, reasonOf } from "./problem.ts";
 import { type Repository, repositoryAt } from "./publish.ts";
 import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
 import { lookAtTools, type Run, requireTools } from "./run.ts";
+import { secretsIn } from "./secrets.ts";
 import { select } from "./select.ts";
-import type { CatalogEntry, Decision, PicturedEntry, StoredAnswer } from "./types.ts";
+import type { Answer, CatalogEntry, Decision, PicturedEntry, Related, StoredAnswer } from "./types.ts";
 import { type Pictures, webpPictures } from "./webp.ts";
 
 /** In order. Each reads what the ones before it wrote, so each can be run alone and again. */
@@ -76,6 +77,8 @@ type RunState = {
 	readonly started: string;
 	readonly curation: string;
 	readonly done: readonly Stage[];
+	/** Requests to the model so far. */
+	readonly asked: number;
 	readonly notes: readonly Failure[];
 };
 export type Progress = (stage: Stage, count: number) => void;
@@ -87,8 +90,8 @@ export type Updater = {
 	publish(repo: string): Promise<boolean>;
 };
 
-/** Stages that don't depend on the hand-made decisions. */
-const ANY_CURATION: readonly Stage[] = ["prepare", "discover"];
+/** One entry takes one request, or two. What is over this waits for the next run. */
+export const MODEL_REQUESTS_MAX = 300;
 /** A run that was cut off longer ago than this starts from the beginning. */
 const RESUME_WITHIN_MS = 12 * 3_600_000;
 
@@ -101,16 +104,31 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	const decided = () => readJson<Record<string, Decision>>(decisionsFile, {});
 	const answers = () => readJson<Record<string, StoredAnswer>>(answersFile, {});
 	const entries = () => readJson<PicturedEntry[]>(folder.work("entries.json"), []);
+	const keptEntries = () => readJson<CatalogEntry[]>(folder.work("kept.json"), []);
 	const gated = () => readJson<Gate>(folder.work("gate.json"), NOTHING_GATED);
 	const state = () => readJson<RunState | null>(stateFile, null)!;
 	const change = (more: Partial<RunState>) => write(stateFile, JSON.stringify({ ...state(), ...more }));
 	const begin = (repo: string) => {
 		rmSync(folder.work("search"), { recursive: true, force: true });
 		const curation = hash(readCuration(folder));
-		const fresh: RunState = { repo, started: tools.now().toISOString(), curation, done: [], notes: [] };
+		const fresh: RunState = { repo, started: tools.now().toISOString(), curation, asked: 0, done: [], notes: [] };
 		write(stateFile, JSON.stringify(fresh));
 	};
-	const note = (kind: string, about: string) => {
+	/** The decisions made by hand, which also hold for a repository's present name. */
+	const rules = (): Curation => {
+		const curation = readCuration(folder);
+		return { ...curation, removed: [...curation.removed, ...gated().renamed] };
+	};
+	const mayAsk = () => {
+		const { asked } = state();
+		if (asked >= MODEL_REQUESTS_MAX) {
+			note("questions left for the next run", `a run asks the model ${MODEL_REQUESTS_MAX} times at most`);
+			return false;
+		}
+		change({ asked: asked + 1 });
+		return true;
+	};
+	const note: Note = (kind, about) => {
 		const { notes } = state();
 		if (!notes.some((each) => each.kind === kind && each.about === about))
 			change({ notes: [...notes, { kind, about }] });
@@ -132,8 +150,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			);
 			const today = tools.now().toISOString().slice(0, 10);
 			const { fetchJson } = tools;
-			const { incomplete } = await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand], today });
-			if (incomplete.length > 0) note("searches with more results than GitHub gives", String(incomplete.length));
+			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand], today, note, signal });
 			return null;
 		},
 		async gate() {
@@ -144,58 +161,106 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			return null;
 		},
 		async judge(_repo, count) {
-			const { unclear, decisions } = gated();
-			if (unclear.length === 0) return null;
-			if (askModel === null) {
-				note("repositories no model has judged", String(unclear.length));
-				return null;
+			const judged = { ...decided() };
+			const unclear = gated().unclear.filter(({ question, seen }) => judged[question.repo]?.seen !== seen);
+			let given = 0;
+			if (askModel !== null) {
+				const questions = unclear.map(({ question }) => question);
+				const answered = (at: number, related: Related) => {
+					const { question, seen } = unclear[at]!;
+					judged[question.repo] = { related, by: "model", seen };
+					writeRecords(decisionsFile, judged);
+					given += 1;
+					count(given);
+				};
+				const failure = await askAll("related", questions, {
+					ask: askModel,
+					accept: relatedOf,
+					answered,
+					mayAsk,
+					signal,
+				});
+				if (failure !== null) note("the model failed", failure);
 			}
-			const questions = unclear.map(({ question }) => question);
-			const { answers: given, failed } = await askAll("related", questions, relatedOf, askModel, ({ size }) =>
-				count(size),
-			);
-			const judged = { ...decisions };
-			for (const [i, related] of given) {
-				const { question, seen } = unclear[i]!;
-				judged[question.repo] = { related, by: "model", seen };
-			}
-			writeRecords(decisionsFile, judged);
-			if (failed !== null) note("the model failed", failed);
-			if (given.size < unclear.length) note("repositories no model has judged", String(unclear.length - given.size));
+			if (given < unclear.length) note("repositories no model has judged", String(unclear.length - given));
 			return null;
 		},
 		async fetch(_repo, count) {
-			const curation = readCuration(folder);
+			const curation = rules();
 			const yes = decided();
-			const { related, unclear } = gated();
+			const { related, unclear, unknown } = gated();
+			/** Repositories whose entries stay as the page has them. */
+			const unread = new Set<string>();
+			const failed = (repo: string, error: unknown) => {
+				note("repository not read, its entries stay as they were", `${repo}: ${reasonOf(error, signal)}`);
+				unread.add(repo.toLowerCase());
+			};
 			const newlyRelated = unclear
 				.map(({ question }) => question.repo)
 				.filter((repo) => yes[repo]?.related === "yes");
-			const more = [...(await gitHub.facts(newlyRelated)).values()].filter((facts) => facts !== null);
-			const repos = [...related, ...more].sort((a, b) => (a.repo.toLowerCase() < b.repo.toLowerCase() ? -1 : 1));
-			const { files } = await fetchRepos(folder, gitHub, repos, count);
-			const all = repos.map((facts) => ({ facts, files: files.get(facts.repo)! }));
-			const { selected, excluded } = select(all, curation);
+			const more = await gitHub.facts(newlyRelated);
+			for (const repo of [...unknown, ...newlyRelated.filter((repo) => more.get(repo) === "unknown")])
+				failed(repo, new Problem("github", "no whole answer"));
+			const repos = [...related, ...[...more.values()].filter((facts) => typeof facts === "object")].sort((a, b) =>
+				a.repo.toLowerCase() < b.repo.toLowerCase() ? -1 : 1,
+			);
+			const read = await fetchRepos(folder, gitHub, repos, { done: count, signal });
+			for (const [repo, why] of read.failed)
+				if (read.files.has(repo)) note("repository not read, its older files are used", `${repo}: ${why}`);
+				else failed(repo, new Error(why));
+
+			const all = repos.flatMap((facts) => {
+				const files = read.files.get(facts.repo);
+				return files === undefined ? [] : [{ facts, files }];
+			});
+			const { selected, excluded } = select(all, curation, failed);
 			const listings = readJson<DirectoryListing[]>(folder.work("directory.json"), []);
-			const found = entriesOf(selected, listings, curation);
+			const found = entriesOf(selected, listings, curation, failed).filter(({ id, repo }) => {
+				const secrets = secretsIn(id);
+				if (secrets.length > 0)
+					note("entry left out", `one of ${repo}: possible secret (${secrets.join(", ")}) in its path`);
+				return secrets.length === 0;
+			});
+			const ids = new Set(found.map(({ id }) => id));
+			const kept = readJson<CatalogEntry[]>(folder.site("data", "catalog.json"), []).filter(
+				(entry) => unread.has(entry.repo.toLowerCase()) && !ids.has(entry.id) && !isEntryRemoved(curation, entry),
+			);
+			write(folder.work("kept.json"), JSON.stringify(kept));
 			const byRepo = new Map(all.map((each) => [each.facts.repo, each]));
 			const { fetchPicture } = tools;
-			const pictured = await choosePictures(folder, found, byRepo, { gitHub, fetchPicture, pictures, curation });
-			write(folder.work("entries.json"), JSON.stringify(pictured));
-			writeList(folder.site("data", "excluded.json"), excluded);
+			const deps = { gitHub, fetchPicture, pictures, curation, kept, note, signal };
+			write(folder.work("entries.json"), JSON.stringify(await choosePictures(folder, found, byRepo, deps)));
+			writeList(
+				folder.site("data", "excluded.json"),
+				excluded.filter((each) => secretsIn(JSON.stringify(each)).length === 0),
+			);
 			return null;
 		},
 		async describe(_repo, count) {
+			const before = answers();
 			const listed = entries();
-			const { kept, open } = answersFor(listed, answers());
+			const { kept, open } = answersFor(listed, before);
+			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
 			if (open.length > 0 && askModel !== null) {
+				// Entries that wait for their first description come before those that only change.
+				open.sort((a, b) => Number(kept[a.id] !== undefined) - Number(kept[b.id] !== undefined));
 				const questions = open.map(({ question }) => question);
-				const { failed } = await askAll("summary", questions, summaryOf, askModel, (given) => {
-					for (const [i, answer] of given) kept[open[i]!.id] = { ...answer, textHash: open[i]!.textHash };
+				let given = 0;
+				const answered = (at: number, answer: Answer) => {
+					const { id, textHash } = open[at]!;
+					kept[id] = { ...answer, textHash };
 					writeRecords(answersFile, kept);
-					count(given.size);
+					given += 1;
+					count(given);
+				};
+				const failure = await askAll("summary", questions, {
+					ask: askModel,
+					accept: summaryOf,
+					answered,
+					mayAsk,
+					signal,
 				});
-				if (failed !== null) note("the model failed", failed);
+				if (failure !== null) note("the model failed", failure);
 			}
 			writeRecords(answersFile, kept);
 			const old = listed.filter(
@@ -205,20 +270,17 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			return null;
 		},
 		async build() {
-			await build(folder, entries(), answers(), pictures, state().started);
+			const building = { kept: keptEntries(), curation: rules(), pictures, asOf: state().started, note, signal };
+			await build(folder, entries(), answers(), building);
 			return null;
 		},
 		async check(_repo, _count, allowDrop) {
-			const before = await repository.published();
-			const { failures } = check(folder, {
-				published: before?.length ?? null,
-				curation: readCuration(folder),
-				allowDrop,
-			});
+			const before = (await repository.published()) ?? [];
+			const failures = check(folder, { published: before.map(({ id }) => id), curation: rules(), allowDrop });
 			const now = readJson<CatalogEntry[]>(folder.site("data", "catalog.json"), []);
-			const described = new Set(now.map(({ id }) => id));
-			const waiting = entries().flatMap(({ id }) => (described.has(id) ? [] : [id]));
-			return { ...changes(before ?? [], now), waiting, failures, notes: state().notes };
+			const described = answers();
+			const waiting = entries().flatMap(({ id }) => (described[id] === undefined ? [id] : []));
+			return { ...changes(before, now), waiting, failures, notes: state().notes };
 		},
 	};
 
@@ -233,7 +295,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		const curation = hash(readCuration(folder));
 		if (!goesOn) begin(repo);
 		else if (before.curation !== curation)
-			change({ curation, done: before.done.filter((stage) => ANY_CURATION.includes(stage)) });
+			change({ curation, done: before.done.filter((stage) => stage === "discover") });
 	};
 	const claim = async (repo: string) => {
 		requireTools(await lookAtTools(tools.run, signal));
@@ -279,7 +341,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	};
 }
 
-const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], counts: { removed: 0, gone: 0, old: 0 } };
+const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], unknown: [], renamed: [] };
 
 /**
  * The answers that still have an entry, and the entries whose own text no answer was made from. An entry that moved

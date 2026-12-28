@@ -2,6 +2,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { posix } from "node:path";
 import { type Folder, pooled, readJson, write } from "./folder.ts";
 import type { GitHub } from "./github.ts";
+import { areTooMany, Problem, reasonOf } from "./problem.ts";
 import type { RepoFacts } from "./types.ts";
 
 /** What is kept of one repository: names and ids of its files, and the text of its manifests and READMEs. */
@@ -11,8 +12,8 @@ export type RepoFiles = {
 	readonly blobs: Readonly<Record<string, readonly [sha: string, size: number]>>;
 	readonly folders: Readonly<Record<string, string>>;
 	readonly texts: Readonly<Record<string, string>>;
-	/** Commits a fork has that its parent doesn't. */
-	readonly ahead: number;
+	/** Commits a fork has that its parent doesn't; `null` where GitHub doesn't say. */
+	readonly ahead: number | null;
 };
 
 export const NO_FILES: RepoFiles = { head: null, root: "", blobs: {}, folders: {}, texts: {}, ahead: 0 };
@@ -45,35 +46,45 @@ export function wantedTexts(blobs: RepoFiles["blobs"]): string[] {
 
 const fileOf = (repo: string): string => `${repo.replace("/", "__")}.json`;
 
-/** Fetches the repositories that changed, and answers the files of all. Files that stayed the same aren't fetched. */
+/**
+ * Fetches the repositories that changed, and answers the files of all. Files that stayed the same aren't fetched. One
+ * that GitHub gives no whole answer for has the files known from before, or none, and is fetched again the next time.
+ */
 export async function fetchRepos(
 	folder: Folder,
 	gitHub: GitHub,
 	repos: readonly RepoFacts[],
-	done: (count: number) => void = () => {},
-): Promise<{ files: Map<string, RepoFiles>; fetched: string[] }> {
+	{ done, signal }: { readonly done: (count: number) => void; readonly signal: AbortSignal | undefined },
+): Promise<{ readonly files: Map<string, RepoFiles>; readonly failed: Map<string, string> }> {
 	const files = new Map<string, RepoFiles>();
-	const fetched: string[] = [];
+	const failed = new Map<string, string>();
+	let fetched = 0;
 	await pooled(repos, 6, async (facts) => {
 		const file = folder.work("repos", fileOf(facts.repo));
 		const before = readJson<RepoFiles>(file, NO_FILES);
 		if (facts.head === null) return void files.set(facts.repo, NO_FILES);
 		if (before.head === facts.head) return void files.set(facts.repo, before);
-		const now = await fetchRepo(gitHub, facts, facts.head, before);
-		write(file, JSON.stringify(now));
-		files.set(facts.repo, now);
-		fetched.push(facts.repo);
-		done(fetched.length);
+		try {
+			const now = await fetchRepo(gitHub, facts, facts.head, before);
+			write(file, JSON.stringify(now));
+			files.set(facts.repo, now);
+			fetched += 1;
+			done(fetched);
+		} catch (error) {
+			failed.set(facts.repo, reasonOf(error, signal));
+			if (areTooMany(failed.size, repos.length))
+				throw new Problem("github", `${failed.size} repositories couldn't be read: ${reasonOf(error)}`);
+			if (before.head !== null) files.set(facts.repo, before);
+		}
 	});
 	const kept = new Set(repos.map(({ repo }) => fileOf(repo)));
 	if (existsSync(folder.work("repos")))
 		for (const name of readdirSync(folder.work("repos"))) if (!kept.has(name)) rmSync(folder.work("repos", name));
-	return { files, fetched: fetched.sort() };
+	return { files, failed };
 }
 
 async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
 	const [tree, ahead] = await Promise.all([gitHub.tree(facts.repo, head), gitHub.ahead(facts)]);
-	if (tree === null) return { ...NO_FILES, head };
 	const known = new Map(
 		Object.entries(before.texts).flatMap(([path, text]) => {
 			const id = before.blobs[path]?.[0];

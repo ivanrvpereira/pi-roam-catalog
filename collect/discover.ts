@@ -1,5 +1,7 @@
 import { type Folder, hash, readJson, write } from "./folder.ts";
 import type { GitHub } from "./github.ts";
+import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
+import { secretsIn } from "./secrets.ts";
 
 /** Pi Roam became public with this day. Older repositories stay out, whatever they hold. */
 export const FIRST_DAY = "2026-12-13";
@@ -64,6 +66,9 @@ const NPM_SEARCHES = [
 	"pi-roam plugin",
 ];
 
+const SEARCHES =
+	REPO_SEARCHES.length + CODE_SEARCHES.reduce((all, { sizes }) => all + sizes.length - 1, 0) + NPM_SEARCHES.length;
+
 type NpmAnswer = {
 	readonly objects: readonly {
 		readonly package: {
@@ -85,25 +90,28 @@ export type Discovery = {
 	readonly fetchJson: (address: string) => Promise<unknown>;
 	readonly known: readonly string[];
 	readonly today: string;
+	readonly note: Note;
+	readonly signal: AbortSignal | undefined;
 };
 
 export async function discover(
 	folder: Folder,
-	{ gitHub, fetchJson, known, today }: Discovery,
-): Promise<{ candidates: Candidates; incomplete: string[] }> {
+	{ gitHub, fetchJson, known, today, note, signal }: Discovery,
+): Promise<void> {
 	const found = new Map<string, { readonly repo: string; readonly sources: Set<Source> }>();
 	const add = (name: string, source: Source) => {
 		const repo = name
 			.trim()
 			.replace(/\/$/, "")
 			.replace(/\.git$/, "");
-		if (!REPO_NAME.test(repo)) return;
+		if (!REPO_NAME.test(repo) || secretsIn(repo).length > 0) return;
 		const key = repo.toLowerCase();
 		const entry = found.get(key) ?? { repo, sources: new Set() };
 		found.set(key, entry);
 		entry.sources.add(source);
 	};
-	const incomplete: string[] = [];
+	let incomplete = 0;
+	let unanswered = 0;
 	const kept = async <T>(what: unknown, ask: () => Promise<T>): Promise<T> => {
 		const file = folder.work("search", `${hash(what)}.json`);
 		const before = readJson<{ answer: T } | null>(file, null);
@@ -121,7 +129,7 @@ export async function discover(
 			await searchRepos(query, from, day(middle));
 			return searchRepos(query, day(middle + DAY_MS), to);
 		}
-		if (page.total > SEARCH_MAX) incomplete.push(text);
+		if (page.total > SEARCH_MAX) incomplete += 1;
 		for (;;) {
 			for (const repo of page.repos) add(repo, "search");
 			const { next } = page;
@@ -138,30 +146,50 @@ export async function discover(
 			await searchCode(query, source, from, middle);
 			return searchCode(query, source, middle + 1, to);
 		}
-		if (first.total > SEARCH_MAX) incomplete.push(text);
+		if (first.total > SEARCH_MAX) incomplete += 1;
 		for (const repo of first.repos) add(repo, source);
 		for (let at = 2; at <= Math.ceil(Math.min(first.total, SEARCH_MAX) / 100); at++)
 			for (const repo of (await page(at)).repos) add(repo, source);
 	};
 
-	for (const query of REPO_SEARCHES) await searchRepos(query, FIRST_DAY, today);
-	for (const { query, source, sizes } of CODE_SEARCHES)
-		for (const [at, from] of sizes.slice(0, -1).entries()) await searchCode(query, source, from, sizes[at + 1]! - 1);
-	for (const text of NPM_SEARCHES) {
-		const address = `https://registry.npmjs.org/-/v1/search?${new URLSearchParams({ text, size: "250" })}`;
-		const { objects } = (await kept([address], () => fetchJson(address))) as NpmAnswer;
-		for (const {
-			package: { name, keywords, description, links },
-		} of objects) {
-			if (!/pi[- ]?roam/i.test(JSON.stringify([name, keywords, description]))) continue;
-			const repo = /github\.com[/:]([\w.-]+\/[\w.-]+)/.exec(links?.repository ?? "")?.[1];
-			if (repo !== undefined) add(repo, "npm");
+	/** What only an unanswered search finds waits for the next run: what the catalogue has is known without it. */
+	const search = async (what: string, ask: () => Promise<void>): Promise<void> => {
+		try {
+			await ask();
+		} catch (error) {
+			note("search without an answer", `${what}: ${reasonOf(error, signal)}`);
+			unanswered += 1;
+			if (areTooMany(unanswered, SEARCHES)) throw new Problem("github", `no answer to ${unanswered} searches`);
 		}
+	};
+
+	for (const query of REPO_SEARCHES) await search(query, () => searchRepos(query, FIRST_DAY, today));
+	for (const { query, source, sizes } of CODE_SEARCHES)
+		for (const [at, from] of sizes.slice(0, -1).entries()) {
+			const to = sizes[at + 1]! - 1;
+			await search(`${query} size:${from}..${to}`, () => searchCode(query, source, from, to));
+		}
+	for (const text of NPM_SEARCHES)
+		await search(`npm ${text}`, async () => {
+			const address = `https://registry.npmjs.org/-/v1/search?${new URLSearchParams({ text, size: "250" })}`;
+			const { objects } = (await kept([address], () => fetchJson(address))) as NpmAnswer;
+			for (const {
+				package: { name, keywords, description, links },
+			} of objects) {
+				if (!/pi[- ]?roam/i.test(JSON.stringify([name, keywords, description]))) continue;
+				const repo = /github\.com[/:]([\w.-]+\/[\w.-]+)/.exec(links?.repository ?? "")?.[1];
+				if (repo !== undefined) add(repo, "npm");
+			}
+		});
+	try {
+		const directory = listingsIn(await kept([DIRECTORY], () => gitHub.file(DIRECTORY.repo, DIRECTORY.path)));
+		write(folder.work("directory.json"), JSON.stringify(directory));
+	} catch (error) {
+		// What it listed before stays known from the last run, and what is in the catalogue from its own decision.
+		note("pi-roam-directory not read, its last listings are used", reasonOf(error, signal));
 	}
-	const directory = await kept([DIRECTORY], async () => JSON.parse(await gitHub.file(DIRECTORY.repo, DIRECTORY.path)));
-	write(folder.work("directory.json"), JSON.stringify(directory));
-	for (const { repo_url } of directory as DirectoryListing[]) {
-		const repo = /^https:\/\/github\.com\/([^/]+\/[^/#?]+)/.exec(repo_url ?? "")?.[1];
+	for (const { repo_url } of readJson<DirectoryListing[]>(folder.work("directory.json"), [])) {
+		const repo = /^https:\/\/github\.com\/([^/]+\/[^/#?]+)/i.exec(repo_url ?? "")?.[1];
 		if (repo !== undefined) add(repo, "directory");
 	}
 	for (const repo of known) add(repo, "known");
@@ -172,7 +200,22 @@ export async function discover(
 			.map(({ repo, sources }) => [repo, [...sources].sort()]),
 	);
 	write(folder.work("candidates.json"), JSON.stringify(candidates));
-	return { candidates, incomplete };
+	if (incomplete > 0) note("searches with more results than GitHub gives", String(incomplete));
+}
+
+/** The listings in the directory's file. Throws when it isn't what this reads. */
+function listingsIn(text: string): DirectoryListing[] {
+	const listings: unknown = JSON.parse(text);
+	if (!Array.isArray(listings)) throw new Error("it holds no list");
+	const valid = listings.filter(isListing);
+	if (valid.length < listings.length * 0.9) throw new Error("its listings have other fields");
+	return valid;
+}
+
+function isListing(value: unknown): value is DirectoryListing {
+	const { id, ...rest } = (value ?? {}) as Partial<Record<keyof DirectoryListing, unknown>>;
+	const optional = [rest.repo_url, rest.category, rest.notes, rest.install_cmd];
+	return typeof id === "string" && optional.every((field) => field === null || typeof field === "string");
 }
 
 const day = (time: number): string => new Date(time).toISOString().slice(0, 10);

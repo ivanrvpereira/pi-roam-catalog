@@ -4,7 +4,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Folder, folderAt, write } from "../collect/folder.ts";
-import type { GitHub } from "../collect/github.ts";
+import type { GitHub, Unanswered } from "../collect/github.ts";
+import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
 import type { RepoFacts } from "../collect/types.ts";
 import type { Tools } from "../collect/update.ts";
@@ -45,11 +46,14 @@ PNG.writeUInt32BE(600, 20);
 
 export type World = {
 	repos: Repo[];
-	/** What the model is asked, one list of titles or repositories for each call. */
-	readonly asked: string[][];
+	/** What the model is asked about: the title or repository of each call. */
+	readonly asked: string[];
 	/** GitHub calls that hand over file names or content, as `kind repo`. */
 	readonly read: string[];
 	readonly factsAsked: string[];
+	/** Calls GitHub has no answer for, as `kind repo`. */
+	readonly failing: Set<string>;
+	directory: string;
 	readonly folder: Folder;
 	tools(askModel?: AskModel | null): Tools;
 	close(): void;
@@ -75,15 +79,19 @@ export function world(...repos: Repo[]): World {
 		...repo,
 		head: headOf(repo),
 	});
+	const answer = (call: string) => {
+		if (made.failing.has(call)) throw new Problem("github", "HTTP 502");
+	};
 	const gitHub: GitHub = {
 		searchRepos: async () => ({ total: made.repos.length, repos: made.repos.map(({ repo }) => repo), next: null }),
 		searchCode: async () => ({ total: 0, repos: [] }),
 		facts: async (names) => {
 			made.factsAsked.push(...names);
 			return new Map(
-				names.map((name) => {
+				names.map((name): [string, RepoFacts | Unanswered] => {
 					const repo = found(name);
-					return [name, repo === undefined || repo.isPrivate ? null : factsOf(repo)];
+					if (made.failing.has(`facts ${name}`)) return [name, "unknown"];
+					return [name, repo === undefined || repo.isPrivate ? "gone" : factsOf(repo)];
 				}),
 			);
 		},
@@ -102,6 +110,7 @@ export function world(...repos: Repo[]): World {
 		},
 		tree: async (name) => {
 			made.read.push(`tree ${name}`);
+			answer(`tree ${name}`);
 			const { files } = found(name)!;
 			const blobs = Object.fromEntries(
 				Object.entries(files).map(([path, text]) => [path, [id(text), 9000] as const]),
@@ -110,24 +119,25 @@ export function world(...repos: Repo[]): World {
 		},
 		texts: async (name, ids) => {
 			made.read.push(`texts ${name}`);
+			answer(`texts ${name}`);
 			const byId = new Map(Object.values(found(name)!.files).map((text) => [id(text), text]));
 			return new Map(ids.map((each) => [each, byId.get(each)!]));
 		},
 		ahead: async () => 0,
-		file: async () => "[]",
+		file: async () => {
+			answer("file");
+			return made.directory;
+		},
 		attachments: async () => new Map(),
 	};
 	const describe: AskModel = async ({ user }) => {
-		const items = JSON.parse(user).items as { i: number; title?: string; repo?: string }[];
-		made.asked.push(items.map(({ title, repo }) => title ?? repo!));
+		const { title, repo } = JSON.parse(user) as { title?: string; repo?: string };
+		made.asked.push(title ?? repo!);
 		return JSON.stringify({
-			answers: items.map(({ i }) => ({
-				i,
-				related: "unsure",
-				category: "Fun & games",
-				summary: "Counts the things you own.",
-				tags: ["counter", "things"],
-			})),
+			related: "unsure",
+			category: "Fun & games",
+			summary: "Counts the things you own.",
+			tags: ["counter", "things"],
 		});
 	};
 	const made: World = {
@@ -135,6 +145,8 @@ export function world(...repos: Repo[]): World {
 		asked: [],
 		read: [],
 		factsAsked: [],
+		failing: new Set(),
+		directory: "[]",
 		folder: folderAt(root),
 		tools: (askModel = describe) => ({
 			run: async () => ({ code: 0, stdout: Buffer.from(""), stderr: "" }),

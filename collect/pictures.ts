@@ -3,12 +3,13 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { posix } from "node:path";
 import type { Curation } from "./curation.ts";
 import type { RepoFiles } from "./fetch.ts";
-import { type Folder, pooled, readJson, write, writeRecords } from "./folder.ts";
+import { type Folder, hash, pooled, readJson, write, writeRecords } from "./folder.ts";
 import type { GitHub } from "./github.ts";
-import type { Candidate, FoundEntry, Picture, PicturedEntry, RepoFacts } from "./types.ts";
-import { type Measure, type Pictures, typeOf } from "./webp.ts";
+import { type Note, reasonOf } from "./problem.ts";
+import type { Candidate, CatalogEntry, FoundEntry, Picture, PicturedEntry, RepoFacts } from "./types.ts";
+import { type Measure, type Pictures, type PictureType, typeOf } from "./webp.ts";
 
-/** Fetches a picture, or answers why there is none. */
+/** Fetches a picture, or answers why there is none. Throws when it can't be known now, as when a server fails. */
 export type FetchPicture = (address: string) => Promise<Uint8Array | string>;
 
 /** What is known of a picture without fetching it again. `from`: the content it was measured from. */
@@ -34,18 +35,15 @@ export function pictureFetcher(signal?: AbortSignal): FetchPicture {
 			const answer = await fetch(at, {
 				redirect: "manual",
 				signal: signal === undefined ? limit : AbortSignal.any([signal, limit]),
-			}).catch((error: unknown) => {
-				signal?.throwIfAborted();
-				return error instanceof Error ? error.name : "failed";
 			});
-			if (typeof answer === "string") return answer;
 			const next = answer.headers.get("location");
 			if (answer.status >= 300 && answer.status < 400 && next !== null) {
 				await answer.body?.cancel();
 				at = new URL(next, at).href;
 				continue;
 			}
-			if (answer.status !== 200 || answer.body === null) return `HTTP ${answer.status}`;
+			if (answer.status === 404 || answer.status === 410) return `HTTP ${answer.status}`;
+			if (answer.status !== 200 || answer.body === null) throw new Error(`HTTP ${answer.status}`);
 			const parts: Uint8Array[] = [];
 			let size = 0;
 			for await (const part of answer.body) {
@@ -64,6 +62,10 @@ export type PicturesDeps = {
 	readonly fetchPicture: FetchPicture;
 	readonly pictures: Pictures;
 	readonly curation: Curation;
+	/** Entries that stay as the page has them, with their pictures. */
+	readonly kept: readonly CatalogEntry[];
+	readonly note: Note;
+	readonly signal: AbortSignal | undefined;
 };
 
 /**
@@ -74,7 +76,7 @@ export async function choosePictures(
 	folder: Folder,
 	entries: readonly FoundEntry[],
 	repos: ReadonlyMap<string, { readonly facts: RepoFacts; readonly files: RepoFiles }>,
-	{ gitHub, fetchPicture, pictures, curation }: PicturesDeps,
+	{ gitHub, fetchPicture, pictures, curation, kept, note, signal }: PicturesDeps,
 ): Promise<PicturedEntry[]> {
 	const ledger = folder.site("data", "pictures.json");
 	const before = readJson<Record<string, Known>>(ledger, {});
@@ -82,6 +84,8 @@ export async function choosePictures(
 	const attached = new Map<string, Promise<Map<string, string>>>();
 	const raw = (file: string) => folder.work("raw", file);
 
+	const leftOut = (repo: string, { ref }: Candidate, why: string) =>
+		note("picture left out", `${repo}: ${ref.slice(0, 200)}: ${why}`);
 	const keyOf = (repo: string, { kind, ref }: Candidate) => `${repo}|${kind}|${ref}`;
 	const rawAddress = (repo: string, ref: string, path: string) =>
 		`https://raw.githubusercontent.com/${repo}/${ref}/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -116,11 +120,27 @@ export async function choosePictures(
 		const got = await bytesOf(facts, picture);
 		if (typeof got === "string") return { from: facts.head!, error: got };
 		const type = typeOf(got.bytes);
-		const measured = type === null ? null : await pictures.measure(got.bytes, type);
-		if (type === null || measured === null) return { from, error: "no picture" };
+		const measured = type === null ? "no picture" : await pictures.measure(got.bytes, type);
+		if (type === null || typeof measured === "string") return { from: facts.head!, error: String(measured) };
 		const file = `${createHash("sha1").update(got.bytes).digest("hex")}.${type}`;
 		write(raw(file), got.bytes);
 		return { from, file, large: got.large, ...measured };
+	}
+
+	/** Answers why the picture can't be copied into the page. */
+	async function copy(facts: RepoFacts, picture: Candidate, file: string, name: string): Promise<string | null> {
+		if (!existsSync(raw(file))) {
+			const again = await bytesOf(facts, picture);
+			if (typeof again === "string") return again;
+			write(raw(file), again.bytes);
+		}
+		const { frames } = curation.pictures;
+		const base = posix.basename(picture.ref);
+		const at = Object.hasOwn(frames, base) ? frames[base] : undefined;
+		const still = await pictures.still(readFileSync(raw(file)), file.split(".")[1] as PictureType, at);
+		if (still === null) return "can't be converted";
+		write(folder.site("images", name), still);
+		return null;
 	}
 
 	const jobs = entries.flatMap((entry) =>
@@ -128,7 +148,17 @@ export async function choosePictures(
 	);
 	const unique = [...new Map(jobs.map((job) => [keyOf(job.facts.repo, job.picture), job])).values()];
 	await pooled(unique, 6, async ({ facts, files, picture }) => {
-		now[keyOf(facts.repo, picture)] = await look(facts, files, picture);
+		const key = keyOf(facts.repo, picture);
+		const known = before[key];
+		try {
+			const found = await look(facts, files, picture);
+			now[key] = found;
+			if ("error" in found && found !== known) leftOut(facts.repo, picture, found.error);
+		} catch (error) {
+			// What is known of its older content stays, and it is asked for again the next time.
+			if (known !== undefined && !("error" in known)) now[key] = known;
+			leftOut(facts.repo, picture, reasonOf(error, signal));
+		}
 	});
 
 	const shownBy = new Map<string, Set<string>>();
@@ -140,7 +170,9 @@ export async function choosePictures(
 			shownBy.set(key, (shownBy.get(key) ?? new Set()).add(entry.id));
 		}
 
-	const wanted = new Set<string>();
+	const wanted = new Set(
+		kept.flatMap(({ images }) => images.flatMap((image) => ("file" in image ? [posix.basename(image.file)] : []))),
+	);
 	const chosen = await pooled(entries, 6, async (entry): Promise<PicturedEntry> => {
 		const { facts } = repos.get(entry.repo)!;
 		const usable = entry.candidates.flatMap((picture) => {
@@ -160,17 +192,17 @@ export async function choosePictures(
 				continue;
 			}
 			const name = nameOf(entry, known.file);
-			if (!existsSync(folder.site("images", name))) {
-				if (!existsSync(raw(known.file))) {
-					const again = await bytesOf(facts, picture);
-					if (typeof again === "string") continue;
-					write(raw(known.file), again.bytes);
+			try {
+				const missing = existsSync(folder.site("images", name))
+					? null
+					: await copy(facts, picture, known.file, name);
+				if (missing !== null) {
+					leftOut(facts.repo, picture, missing);
+					continue;
 				}
-				const type = known.file.split(".")[1] as "png";
-				const at = curation.pictures.frames[posix.basename(picture.ref)];
-				const still = await pictures.still(readFileSync(raw(known.file)), type, at);
-				if (still === null) continue;
-				write(folder.site("images", name), still);
+			} catch (error) {
+				leftOut(facts.repo, picture, reasonOf(error, signal));
+				continue;
 			}
 			wanted.add(name);
 			images.push({ ...about, ...size, file: `images/${name}` });
@@ -193,15 +225,16 @@ const sourceOf = ({ repo, branch }: RepoFacts, { kind, ref }: Candidate): string
 		? `https://github.com/${repo}/blob/${branch}/${ref.split("/").map(encodeURIComponent).join("/")}`
 		: ref;
 
-const nameOf = ({ repo, path, id }: FoundEntry, file: string): string =>
-	[
-		repo.replace("/", "__"),
-		path === "" ? "" : `__${path.replaceAll("/", "__")}`,
-		id.endsWith("#project") ? ".project" : "",
-		`-${file.slice(0, 8)}.webp`,
-	]
-		.join("")
-		.replace(/[^\p{L}\p{N}_.-]+/gu, "-");
+/** File systems take names of up to 255 bytes; `write` adds some for a moment. */
+const NAME_MAX_BYTES = 200;
+
+function nameOf({ repo, path, id }: FoundEntry, file: string): string {
+	const about = repo.replace("/", "__");
+	const where = path === "" ? "" : `__${path.replaceAll("/", "__")}`;
+	const end = `${id.endsWith("#project") ? ".project" : ""}-${file.slice(0, 8)}.webp`;
+	const name = `${about}${where}${end}`.replace(/[^\p{L}\p{N}_.-]+/gu, "-");
+	return Buffer.byteLength(name) > NAME_MAX_BYTES ? `${about}__${hash(id)}${end}` : name;
+}
 
 type Usable = {
 	readonly picture: Candidate;

@@ -14,11 +14,12 @@ export type SeenRequest = {
 const seen: SeenRequest[] = [];
 Object.assign(globalThis, { modelRequests: seen });
 
-const answerTo = (user: string): string => {
-	const { items } = JSON.parse(user) as { items: { i: number }[] };
-	const answer = { category: "Fun & games", summary: "Counts the things you own.", tags: ["counter", "things"] };
-	return JSON.stringify({ answers: items.map(({ i }) => ({ i, related: "yes", ...answer })) });
-};
+const ANSWER = JSON.stringify({
+	related: "yes",
+	category: "Fun & games",
+	summary: "Counts the things you own.",
+	tags: ["counter", "things"],
+});
 
 const provider = {
 	id: "faux",
@@ -26,16 +27,11 @@ const provider = {
 	auth: {},
 	getModels: () => [],
 	streamSimple: (model, context, options) => {
-		const { messages } = context;
 		seen.push({ model: model.id, key: options?.apiKey, context });
-		const asked = messages.findLast(({ role }) => role === "user")!.content;
-		const text = answerTo(
-			typeof asked === "string" ? asked : asked.map((part) => ("text" in part ? part.text : "")).join(""),
-		);
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 		const message: AssistantMessage = {
 			role: "assistant",
-			content: [{ type: "text", text }],
+			content: [{ type: "text", text: ANSWER }],
 			api: model.api,
 			provider: model.provider,
 			model: model.id,

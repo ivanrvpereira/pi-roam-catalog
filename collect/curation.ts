@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { type Folder, readJson } from "./folder.ts";
+import type { EntryBase } from "./types.ts";
 
 export type Removal = { readonly repo: string; readonly path?: string; readonly why: string };
 
@@ -50,9 +51,23 @@ export function readCuration({ root }: Folder): Curation {
 }
 
 const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
 
 export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
 	removed.some((each) => each.path === undefined && same(each.repo, repo));
 
-export const isEntryRemoved = ({ removed }: Curation, repo: string, path: string): boolean =>
-	removed.some((each) => same(each.repo, repo) && (each.path === undefined || each.path === path));
+/**
+ * Whether a removal keeps this entry out. Where a plugin of a repository was removed, the repository itself isn't listed
+ * in its place.
+ */
+export const isEntryRemoved = (
+	{ removed, repos }: Curation,
+	{ repo, path, type }: Pick<EntryBase, "repo" | "path" | "type">,
+): boolean =>
+	removed.some(
+		(each) =>
+			same(each.repo, repo) &&
+			(each.path === undefined ||
+				folder(each.path) === path ||
+				(type === "project" && !repos.alsoProjects.some((also) => same(also, repo)))),
+	);
