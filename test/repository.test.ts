@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Folder, folderAt } from "../collect/folder.ts";
+import { RULES } from "../collect/plugin-rules.ts";
 import { Problem, type ProblemKind } from "../collect/problem.ts";
 import { repositoryAt } from "../collect/publish.ts";
 import { type Run, runProgram } from "../collect/run.ts";
@@ -200,6 +201,28 @@ describe("publishing", () => {
 		assert.equal((await updater().update(REPO)).published, 0);
 		rmSync(hook);
 		assert.equal(await updater().publish(REPO), true);
+	});
+
+	it("goes on when the owner of many entries has another name", async () => {
+		await updater().publish(REPO);
+		w.repos = [plugin("ben/one", { before: "ann/one" }), plugin("ben/two", { before: "ann/two" })];
+		rmSync(folder.root, { recursive: true });
+		for (const _run of ["the first by the new name", "one after it was not published"])
+			assert.deepEqual([(await updater().update(REPO)).failures, ids()], [[], ["ben/one#", "ben/two#"]]);
+	});
+
+	it("tells the next run by which rules the page was made, also where it doesn't say", async () => {
+		const { published } = repositoryAt(folder, runProgram);
+		await updater().publish(REPO);
+		assert.equal((await published())!.rules, RULES.version);
+		const page = join(gitHub.place, "page");
+		gitHub.git(gitHub.place, "clone", "--quiet", "--branch", "gh-pages", gitHub.at(REPO), page);
+		gitHub.git(page, "rm", "--quiet", "data/rules.json");
+		gitHub.git(page, "commit", "--quiet", "--message", "Change");
+		gitHub.git(page, "push", "--quiet", "origin", "gh-pages");
+		git("fetch", "--quiet", "origin");
+		const { entries, rules } = (await published())!;
+		assert.deepEqual([entries.length, rules], [2, 1]);
 	});
 
 	it("gives a new folder the published page back, with all descriptions", async () => {

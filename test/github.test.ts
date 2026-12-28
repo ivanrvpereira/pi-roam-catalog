@@ -45,11 +45,11 @@ describe("what GitHub doesn't answer isn't taken for missing", () => {
 		await assert.rejects(gh.texts("ann/one", ["a", "b"]), isGitHub);
 	});
 
-	it("a list of files GitHub refuses, or cuts short", async () => {
+	it("a list of files GitHub refuses; one it cuts short says so", async () => {
 		const refusing = gitHub(answering(() => ({ body: { message: "Not Found" }, words: "gh: Not Found (HTTP 404)" })));
 		await assert.rejects(refusing.tree("ann/one", "abc"), isGitHub);
 		const cutting = gitHub(answering(() => ({ body: { sha: "abc", tree: [], truncated: true } })));
-		await assert.rejects(cutting.tree("ann/one", "abc"), isGitHub);
+		assert.equal((await cutting.tree("ann/one", "abc")).isWhole, false);
 	});
 
 	it("a search", async () => {

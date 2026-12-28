@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Stands in for `gh`: answers from the JSON file FAKE_GITHUB names, `{ repos: { name: { files, ...facts } }, hang }`.
+// Stands in for `gh`: answers from the JSON file FAKE_GITHUB names, `{ repos: { name: { files, ...facts } }, pages, hang }`
+// (`pages`: the entries of the public page).
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 
-const { repos, hang = false, signedOut = false } = JSON.parse(readFileSync(process.env.FAKE_GITHUB, "utf8"));
+const { repos, pages, hang = false, signedOut = false } = JSON.parse(readFileSync(process.env.FAKE_GITHUB, "utf8"));
 const id = (text) => createHash("sha1").update(text).digest("hex");
 const headOf = ({ files }) => id(JSON.stringify(files));
 const say = (value) => process.stdout.write(typeof value === "string" ? value : JSON.stringify(value));
@@ -30,6 +31,7 @@ const factsOf = (name) => {
 		owner: { login: name.split("/")[0] },
 		parent: null,
 		repositoryTopics: { nodes: [] },
+		...(repo.createdAt === undefined ? {} : { createdAt: repo.createdAt }),
 	};
 };
 const text = (content) => (content === undefined ? null : { text: content });
@@ -45,6 +47,8 @@ if (tree) {
 		size: content.length,
 	}));
 	say({ sha: headOf(repos[tree[1]]), tree: blobs });
+} else if (pages && args.some((arg) => arg.endsWith("/contents/data/catalog.json?ref=gh-pages"))) {
+	say(pages);
 } else if (query) {
 	const data = {};
 	const errors = [];
@@ -55,11 +59,7 @@ if (tree) {
 			data[alias] = null;
 			errors.push({ type: "NOT_FOUND", path: [alias], message: "Could not resolve to a Repository" });
 		} else if (query.includes("nameWithOwner isPrivate")) data[alias] = factsOf(name);
-		else if (query.includes("HEAD:plugin.json")) {
-			const { files } = found;
-			const entries = Object.keys(files).map((path) => ({ name: path }));
-			data[alias] = { tree: { entries }, plugin: text(files["plugin.json"]), pkg: text(files["package.json"]) };
-		} else {
+		else {
 			const byId = new Map(Object.values(found.files).map((content) => [id(content), content]));
 			const asked = [...query.matchAll(/(f\d+):object\(oid:"(\w+)"\)/g)];
 			data[alias] = Object.fromEntries(asked.map(([, field, oid]) => [field, text(byId.get(oid))]));

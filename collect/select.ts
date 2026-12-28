@@ -1,10 +1,11 @@
 import type { Curation } from "./curation.ts";
 import { isEntryRemoved } from "./curation.ts";
+import { FIRST_DAY } from "./discover.ts";
 import type { RepoFiles } from "./fetch.ts";
+import { isBuiltIn, type Manifest, pluginsIn } from "./plugin-rules.ts";
 import type { Excluded, RepoFacts } from "./types.ts";
 
 export type Repo = { readonly facts: RepoFacts; readonly files: RepoFiles };
-export type Manifest = { readonly name: string; readonly [field: string]: unknown };
 export type Selected = { readonly repo: Repo; readonly path: string } & (
 	| { readonly type: "plugin"; readonly manifest: Manifest }
 	| { readonly type: "project" }
@@ -15,27 +16,7 @@ type Plugin = Extract<Selected, { type: "plugin" }>;
 const EXAMPLE =
 	/(^|\/)(examples?|templates?|recipes|samples?|dev|stage|integration|testing|spikes|test-support|test-fixtures|page-tests|host-stub)(\/|$)/;
 
-export const parsed = (text: string | undefined): Readonly<Record<string, unknown>> => {
-	try {
-		const value: unknown = JSON.parse(text ?? "{}");
-		return typeof value === "object" && value !== null && !Array.isArray(value)
-			? (value as Record<string, unknown>)
-			: {};
-	} catch {
-		return {};
-	}
-};
-
-const NAME_MAX = 200;
-const isName = (value: unknown): boolean => typeof value === "string" && value.length <= NAME_MAX;
-
-function manifestsOf({ files }: Repo): { readonly path: string; readonly manifest: Manifest }[] {
-	return Object.keys(files.texts)
-		.filter((path) => /(^|\/)plugin\.json$/.test(path))
-		.map((path) => ({ path: path.replace(/\/?plugin\.json$/, ""), manifest: parsed(files.texts[path]) }))
-		.filter((each): each is { path: string; manifest: Manifest } => isName(each.manifest.name))
-		.sort((a, b) => (a.path < b.path ? -1 : 1));
-}
+const BUILT_IN = "copy of one of Pi's built-in plugins";
 
 /** What went wrong with one repository; the others go on. */
 export type Failed = (repo: string, error: unknown) => void;
@@ -70,18 +51,21 @@ export function select(
 			leaveOut(repo, "", null, reason);
 			wholeOut.add(repo);
 		}
-		for (const { path, manifest } of manifestsOf(repo)) {
+		const isRemoved = (path: string) => isEntryRemoved(curation, { repo: facts.repo, path, type: "plugin" });
+		const { plugins, refused } = pluginsIn(files);
+		for (const { path, name, reason, outer } of refused)
+			if (!isRemoved(path) && (outer === undefined || !isRemoved(outer)))
+				leaveOut(repo, path, name, isBuiltIn(name) ? BUILT_IN : reason);
+		for (const { path, manifest } of plugins) {
 			const { name } = manifest;
-			if (isEntryRemoved(curation, { repo: facts.repo, path, type: "plugin" })) continue;
+			if (isRemoved(path)) continue;
 			const prefix = Object.keys(curation.plugins.originalPrefixes).find((each) => name.startsWith(each));
 			const original =
 				(Object.hasOwn(curation.plugins.originals, name) ? curation.plugins.originals[name] : undefined) ??
 				(prefix === undefined || facts.repo.startsWith(`${prefix.slice(0, -1)}/`)
 					? undefined
 					: curation.plugins.originalPrefixes[prefix]);
-			const why = curation.plugins.notListed[`${facts.repo}#${path}`];
-			if (why !== undefined) leaveOut(repo, path, name, why);
-			else if (name.startsWith("pi.")) leaveOut(repo, path, name, "copy of one of Pi's built-in plugins");
+			if (isBuiltIn(name)) leaveOut(repo, path, name, BUILT_IN);
 			else if (EXAMPLE.test(path) || curation.plugins.examples.includes(name))
 				leaveOut(repo, path, name, "example, template or test plugin");
 			else if (path.startsWith("archive/")) leaveOut(repo, path, name, "in the repository's archive folder");
@@ -117,6 +101,10 @@ export function select(
 		const also = curation.repos.alsoProjects.includes(name);
 		if (wholeOut.has(repo) || (listed.has(repo) && !also)) return [];
 		if (isEntryRemoved(curation, { repo: name, path: "", type: "project" })) return [];
+		if (repo.facts.createdAt < FIRST_DAY) {
+			if (!listed.has(repo)) leaveOut(repo, "", null, "older than Pi Roam and without a plugin for it");
+			return [];
+		}
 		if (holdsCopies.has(repo) && !also) {
 			leaveOut(repo, "", null, "holds only copies listed elsewhere");
 			return [];

@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import { runProgram } from "../collect/run.ts";
 import { updaterAt } from "../collect/update.ts";
 import { webpPictures } from "../collect/webp.ts";
-import { PNG, plugin, readCatalog, type World, world } from "./world.ts";
+import { inFolder, PNG, plugin, readCatalog, suite, type World, world } from "./world.ts";
 
 let w: World;
 afterEach(() => w?.close());
@@ -56,11 +56,9 @@ describe("a picture that can't be used is left out, with a note, and the entry s
 
 it("a picture deep in folders gets a file name that systems take", async () => {
 	w = world(
-		plugin("ann/one", {
-			files: {
-				[`${LONG}/plugin.json`]: JSON.stringify({ name: "ann.deep", title: "Deep" }),
-				[`${LONG}/docs/screenshot.png`]: "a picture",
-			},
+		suite("ann/one", {
+			...inFolder(LONG, "ann.deep", { title: "Deep" }),
+			[`${LONG}/docs/screenshot.png`]: "a picture",
 		}),
 	);
 	const { failures } = await updaterAt(w.folder.root, w.tools()).update("someone/catalogue");

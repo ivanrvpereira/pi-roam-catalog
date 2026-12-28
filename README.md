@@ -15,11 +15,14 @@ It is unofficial and not made or approved by Earendil. **Being listed doesn't me
 - [Correct an entry](https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=2-correct-an-entry.yml)
 - [Remove an entry](https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=3-remove-an-entry.yml). If it is yours, you need no reason.
 
+Or add `owner/name` on its own line to [`submissions.txt`](submissions.txt) in a pull request. A check looks whether the repository is public, holds a plugin Pi Roam can load, and isn't listed or removed.
+
 To help with the code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## What is listed
 
-- Public GitHub repositories created on or after 13 December 2026 that have to do with Pi Roam. Older ones stay out, also when they hold a plugin.
+- Public GitHub repositories created on or after 13 December 2026 that have to do with Pi Roam. Older ones are listed only if they are in `submissions.txt`, and then only their plugins.
+- As a plugin counts what Pi Roam can load: a folder with a valid `plugin.json` and a server, worker or web file. A part of another plugin has no entry of its own.
 - Copies, unchanged forks, templates and test plugins stay out.
 - A picture is copied into the page only where every licence the project states allows it. Otherwise the page shows it from its address on GitHub.
 - Install commands are never copied from a README. They are made from the entry's own repository or npm package. Where neither is clear, there is none.

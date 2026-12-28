@@ -1,15 +1,21 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { chunks, pooled } from "./folder.ts";
+import { isFacet } from "./plugin-rules.ts";
 import { areTooMany, Problem, reasonOf } from "./problem.ts";
 import type { Run } from "./run.ts";
 import type { RepoFacts } from "./types.ts";
 
-export type Evidence = { readonly rootFiles: string[]; readonly pluginJson: string; readonly packageJson: string };
 export type Tree = {
 	readonly root: string;
 	/** Path → content id and size, of manifests, READMEs and pictures alone. */
 	readonly blobs: Readonly<Record<string, readonly [sha: string, size: number]>>;
 	readonly folders: Readonly<Record<string, string>>;
+	/** The files with a name Pi Roam runs a plugin's code from. */
+	readonly facets: readonly string[];
+	/** The names of the files and folders at the top. */
+	readonly top: readonly string[];
+	/** `false` where the repository has more files than GitHub lists. */
+	readonly isWhole: boolean;
 };
 export type Found = { readonly total: number; readonly repos: string[]; readonly next: string | null };
 
@@ -22,7 +28,6 @@ export type GitHub = {
 	searchCode(query: string, page: number): Promise<{ readonly total: number; readonly repos: string[] }>;
 	/** By the name asked for. A renamed repository has its new name in it, one that isn't public is `"gone"`. */
 	facts(repos: readonly string[]): Promise<Map<string, RepoFacts | Unanswered>>;
-	evidence(repos: readonly string[]): Promise<Map<string, Evidence | Unanswered>>;
 	tree(repo: string, head: string): Promise<Tree>;
 	/** Text by content id; one that is no text is left out. */
 	texts(repo: string, ids: readonly string[]): Promise<Map<string, string>>;
@@ -44,8 +49,6 @@ type GraphError = { readonly type?: string; readonly path?: readonly (string | n
 const FACTS = `nameWithOwner isPrivate description isFork isArchived createdAt pushedAt stargazerCount
 licenseInfo{spdxId} defaultBranchRef{name target{oid}} owner{login} parent{nameWithOwner defaultBranchRef{name}}
 repositoryTopics(first:20){nodes{topic{name}}}`;
-const EVIDENCE = `tree:object(expression:"HEAD:"){... on Tree{entries{name}}}
-plugin:object(expression:"HEAD:plugin.json"){... on Blob{text}} pkg:object(expression:"HEAD:package.json"){... on Blob{text}}`;
 
 const CODE_SEARCH_GAP_MS = 6_700;
 const TRIES = 6;
@@ -153,33 +156,20 @@ export function gitHub(
 				[...answers].map(([repo, answer]) => [repo, typeof answer === "string" ? answer : factsOf(answer)]),
 			);
 		},
-		async evidence(repos) {
-			const answers = await each(repos, EVIDENCE, 30);
-			return new Map(
-				[...answers].map(([repo, answer]) => [
-					repo,
-					typeof answer === "string"
-						? answer
-						: {
-								rootFiles: (answer.tree?.entries ?? []).map(({ name }: Json) => name),
-								pluginJson: answer.plugin?.text ?? "",
-								packageJson: answer.pkg?.text ?? "",
-							},
-				]),
-			);
-		},
 		async tree(repo, head) {
 			const { text, status } = await api([`repos/${repo}/git/trees/${head}?recursive=1`]);
 			if (status !== 200) throw new Problem("github", `no list of files, HTTP ${status}`);
 			const { sha, tree, truncated } = JSON.parse(text) as { sha: string; tree: Json[]; truncated?: boolean };
-			if (truncated) throw new Problem("github", "more files than GitHub lists");
 			const blobs: Record<string, [string, number]> = {};
 			const folders: Record<string, string> = {};
+			const facets: string[] = [];
 			for (const { type, path, sha: id, size } of tree) {
 				if (type === "tree") folders[path] = id;
 				else if (type === "blob" && isWanted(path)) blobs[path] = [id, size];
+				else if (type === "blob" && isFacet(path)) facets.push(path);
 			}
-			return { root: sha, blobs, folders };
+			const top = tree.map(({ path }) => path as string).filter((path) => !path.includes("/"));
+			return { root: sha, blobs, folders, facets, top, isWhole: truncated !== true };
 		},
 		async texts(repo, ids) {
 			const texts = new Map<string, string>();

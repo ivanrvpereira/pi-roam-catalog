@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Curation } from "./curation.ts";
 import { entryProblems, isPictureAddress, isPictureFile } from "./entry-problems.ts";
 import { type Folder, pooled, write, writeList } from "./folder.ts";
+import { RULES } from "./plugin-rules.ts";
 import { type Note, reasonOf } from "./problem.ts";
 import { secretsIn } from "./secrets.ts";
 import type { CatalogEntry, Picture, PicturedEntry, StoredAnswer } from "./types.ts";
@@ -40,6 +41,7 @@ export async function build(
 	mkdirSync(folder.site(), { recursive: true });
 	for (const file of PAGE_FILES) copyFileSync(join(folder.root, "page", file), folder.site(file));
 	write(folder.site(".nojekyll"), "");
+	write(folder.site("data", "rules.json"), `${JSON.stringify({ version: RULES.version })}\n`);
 
 	const isShown = (address: string) =>
 		isPictureFile(address) ? existsSync(folder.site(address)) : isPictureAddress(address);

@@ -1,0 +1,2 @@
+# Repositories with plugins for Pi Roam that the catalogue doesn't find by itself: one owner/name a line.
+# Of a repository made before 13 December 2026, only its plugins for Pi Roam are listed.

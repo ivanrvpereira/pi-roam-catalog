@@ -45,6 +45,20 @@ export const hash = (value: unknown): string =>
 export const chunks = <T>(list: readonly T[], size: number): T[][] =>
 	Array.from({ length: Math.ceil(list.length / size) }, (_, at) => list.slice(at * size, (at + 1) * size));
 
+/** One of each owner, then a second of each, and so on, else in the list's order: none with many uses up what there is. */
+export function inTurns<T>(list: readonly T[], ownerOf: (each: T) => string): T[] {
+	const turns = new Map<string, number>();
+	return list
+		.map((each) => {
+			const owner = ownerOf(each);
+			const turn = turns.get(owner) ?? 0;
+			turns.set(owner, turn + 1);
+			return { each, turn };
+		})
+		.sort((a, b) => a.turn - b.turn)
+		.map(({ each }) => each);
+}
+
 /**
  * Runs `work` over `list`, at most `limit` at once, the results in the list's order. Where one throws, no more are
  * started, and its error comes once those that run have ended.

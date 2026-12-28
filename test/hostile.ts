@@ -1,7 +1,7 @@
 // `node test/hostile.ts <name>` lets one of the hostile repositories below go through a whole run and prints its result.
 import { TEXT_MAX } from "../collect/fetch.ts";
 import { updaterAt } from "../collect/update.ts";
-import { plugin, readCatalog, world } from "./world.ts";
+import { inFolder, plugin, readCatalog, suite, world } from "./world.ts";
 
 const PLUGINS = 40;
 
@@ -12,11 +12,8 @@ const spaces = (before: string, after: string): string =>
 	before + " ".repeat(TEXT_MAX - 1 - before.length - after.length) + after;
 
 type Files = Record<string, string>;
-const manifest = (name: string, more: object = {}): string => JSON.stringify({ name, title: name, ...more });
 const inFolders = (count: number, folder: (at: number) => string, more: object = {}): Files =>
-	Object.fromEntries(
-		Array.from({ length: count }, (_, at) => [`${folder(at)}/plugin.json`, manifest(`eve.p${at}`, more)]),
-	);
+	Object.assign({}, ...Array.from({ length: count }, (_, at) => inFolder(folder(at), `eve.p${at}`, more)));
 const some = inFolders(PLUGINS, (at) => `ab${at || ""}`);
 const names = Array.from({ length: 200 }, (_, at) => `\`eve.p${at}\` plugins/p${at}/`).join(" ");
 const pictures = (count: number): Files =>
@@ -88,6 +85,28 @@ export const repositories: Record<string, Files> = {
 		...pictures(50_000),
 		"README.md": readmes["pictures of its own"]!,
 	},
+	"a list of plugins that matches slowly": {
+		...inFolders(500, (at) => `${"a".repeat(480)}${at}`),
+		"package.json": JSON.stringify({
+			chord: { plugins: Array.from({ length: 5_000 }, (_, at) => `${"*a".repeat(80)}${at}*`) },
+		}),
+	},
+	"a list of plugins of globs in globs": {
+		...inFolders(200, (at) => `p${at}/${"a/".repeat(240)}x`),
+		"package.json": JSON.stringify({
+			chord: { plugins: Array.from({ length: 50 }, () => `${"**/*/".repeat(35)}y`) },
+		}),
+	},
+	"a README of mentions, and nothing else that says what it is": {
+		...some,
+		"package.json": "{}",
+		"README.md": filled("pi-roam pi "),
+	},
+	"a README of lines with mentions, and nothing else that says what it is": {
+		...some,
+		"package.json": "{}",
+		"README.md": filled("pi-roam\n\n\n"),
+	},
 	"folders in folders without end": {
 		...inFolders(200, (at) => `p${at}/${"a/".repeat(240)}x`),
 		...Object.fromEntries(Array.from({ length: 200 }, (_, at) => [`p${at}/${"a/".repeat(200)}README.md`, "# Deep"])),
@@ -96,7 +115,7 @@ export const repositories: Record<string, Files> = {
 
 const [name] = process.argv.slice(2);
 if (import.meta.main && name !== undefined) {
-	const w = world(plugin("ann/kept"), plugin("eve/odd", { files: repositories[name]! }));
+	const w = world(plugin("ann/kept"), suite("eve/odd", repositories[name]!));
 	try {
 		const { failures } = await updaterAt(w.folder.root, w.tools()).update("someone/catalogue");
 		const isKept = readCatalog(w).some(({ id }) => id === "ann/kept#");

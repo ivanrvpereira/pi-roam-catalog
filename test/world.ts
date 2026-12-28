@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Folder, folderAt, write } from "../collect/folder.ts";
 import type { GitHub, Unanswered } from "../collect/github.ts";
+import { isFacet } from "../collect/plugin-rules.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
+import { SUBMISSIONS } from "../collect/submissions.ts";
 import type { RepoFacts } from "../collect/types.ts";
 import type { Tools } from "../collect/update.ts";
 
@@ -21,6 +23,25 @@ export type Repo = Partial<RepoFacts> & {
 	readonly before?: string;
 };
 
+/** A `plugin.json` that Pi Roam takes. */
+export const manifest = (name: string, more: object = {}): string =>
+	JSON.stringify({ name, version: "1.0.0", title: name, description: "Counts things.", ...more });
+
+/** The files of a plugin in a folder of its repository. */
+export const inFolder = (folder: string, name: string, more: object = {}): Record<string, string> => ({
+	[`${folder}/plugin.json`]: manifest(name, more),
+	[`${folder}/server.ts`]: "",
+});
+
+/** A repository that says in its `package.json` that it is for Pi Roam and holds only what `files` has. */
+export const suite = (repo: string, files: Record<string, string>, more: Partial<Repo> = {}): Repo => ({
+	repo,
+	createdAt: "2026-12-20T10:00:00Z",
+	licence: "MIT",
+	...more,
+	files: { "package.json": JSON.stringify({ peerDependencies: { "@earendil-works/pi-roam": "*" } }), ...files },
+});
+
 /** A plugin's repository, public since the first days and open to copy unless said otherwise. */
 export const plugin = (repo: string, more: Partial<Repo> = {}): Repo => ({
 	repo,
@@ -28,12 +49,11 @@ export const plugin = (repo: string, more: Partial<Repo> = {}): Repo => ({
 	licence: "MIT",
 	...more,
 	files: {
-		"plugin.json": JSON.stringify({
+		"plugin.json": manifest(`${repo.split("/")[0]}.${repo.split("/")[1]}`.toLowerCase(), {
 			$schema: "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-			name: `${repo.split("/")[0]}.${repo.split("/")[1]}`,
 			title: `The ${repo.split("/")[1]}`,
-			description: "Counts things.",
 		}),
+		"server.ts": "",
 		"README.md": `# ${repo}\n\nIt counts things.\n`,
 		...more.files,
 	},
@@ -62,6 +82,7 @@ export type World = {
 export function world(...repos: Repo[]): World {
 	const root = mkdtempSync(join(tmpdir(), "catalog-test-"));
 	cpSync(PAGE, join(root, "page"), { recursive: true });
+	write(join(root, SUBMISSIONS), "");
 	const headOf = ({ files }: Repo) => id(JSON.stringify(files));
 	const found = (name: string) =>
 		made.repos.find(({ repo, before }) => [repo, before].some((each) => each?.toLowerCase() === name.toLowerCase()));
@@ -95,19 +116,6 @@ export function world(...repos: Repo[]): World {
 				}),
 			);
 		},
-		evidence: async (names) => {
-			made.read.push(...names.map((name) => `evidence ${name}`));
-			return new Map(
-				names.map((name) => {
-					const { files } = found(name)!;
-					const rootFiles = Object.keys(files);
-					return [
-						name,
-						{ rootFiles, pluginJson: files["plugin.json"] ?? "", packageJson: files["package.json"] ?? "" },
-					];
-				}),
-			);
-		},
 		tree: async (name) => {
 			made.read.push(`tree ${name}`);
 			answer(`tree ${name}`);
@@ -115,7 +123,16 @@ export function world(...repos: Repo[]): World {
 			const blobs = Object.fromEntries(
 				Object.entries(files).map(([path, text]) => [path, [id(text), 9000] as const]),
 			);
-			return { root: id(JSON.stringify(files)), blobs, folders: {} };
+			const paths = Object.keys(files);
+			const top = [...new Set(paths.map((path) => path.split("/")[0]!))].sort();
+			return {
+				root: headOf({ files } as Repo),
+				blobs,
+				folders: {},
+				facets: paths.filter(isFacet),
+				top,
+				isWhole: true,
+			};
 		},
 		texts: async (name, ids) => {
 			made.read.push(`texts ${name}`);
@@ -203,9 +220,12 @@ export function localGitHub(): LocalGitHub {
 	const place = realpathSync(mkdtempSync(join(tmpdir(), "catalog-github-")));
 	const env = {
 		GIT_CONFIG_GLOBAL: "/dev/null",
-		GIT_CONFIG_COUNT: "1",
+		GIT_CONFIG_COUNT: "2",
 		GIT_CONFIG_KEY_0: `url.${place}/.insteadOf`,
 		GIT_CONFIG_VALUE_0: "https://github.com/",
+		// Without an address git asks the network for this machine's name, which can take seconds for each command.
+		GIT_CONFIG_KEY_1: "user.email",
+		GIT_CONFIG_VALUE_1: "ann@example.com",
 	};
 	const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
 	Object.assign(process.env, env);
@@ -221,7 +241,7 @@ export function localGitHub(): LocalGitHub {
 			git(copy, "init", "--quiet", "--initial-branch", "main");
 			git(at(repo), "init", "--quiet", "--bare", "--initial-branch", "main");
 			cpSync(PAGE, join(copy, "page"), { recursive: true });
-			for (const [path, text] of Object.entries({ ".gitignore": "site/\nwork/\n", ...files }))
+			for (const [path, text] of Object.entries({ ".gitignore": "site/\nwork/\n", [SUBMISSIONS]: "", ...files }))
 				write(join(copy, path), text);
 			git(copy, "add", "--all");
 			git(copy, "commit", "--quiet", "--message", "Change");

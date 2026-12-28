@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isChecked } from "./check.ts";
+import { isChecked, type Published } from "./check.ts";
 import type { Folder } from "./folder.ts";
 import { locked } from "./lock.ts";
 import { Problem } from "./problem.ts";
@@ -10,6 +10,9 @@ import type { CatalogEntry } from "./types.ts";
 /** The branch GitHub Pages serves: always one commit, so that replaced and removed pictures don't pile up. */
 export const PAGES_BRANCH = "gh-pages";
 const CODE_BRANCH = "main";
+type Rules = { readonly version: number };
+/** What a page was made by that doesn't say it. */
+const FIRST_RULES: Rules = { version: 1 };
 const AUTHOR = { name: "Pi Roam catalogue", email: "catalogue@pi-roam-catalog.invalid" };
 
 /** Lets git use the account `gh` is signed in to, for GitHub alone and without storing anything. */
@@ -29,8 +32,8 @@ export type Repository = {
 	prepare(): Promise<void>;
 	/** Puts the published page into the folder where there is none yet: its data is what the next run goes on from. */
 	restore(): Promise<void>;
-	/** The entries of the public page; `null` before the first time. */
-	published(): Promise<CatalogEntry[] | null>;
+	/** What the public page has; `null` before the first time. */
+	published(): Promise<Published | null>;
 	/** Puts the checked page online at `repo`. Answers `false` when it is online already. */
 	publish(repo: string): Promise<boolean>;
 };
@@ -102,9 +105,11 @@ export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Re
 		},
 		async published() {
 			const commit = await publishedCommit();
-			return commit === null
-				? null
-				: (JSON.parse(await git(["show", `${commit}:data/catalog.json`])) as CatalogEntry[]);
+			if (commit === null) return null;
+			const entries = JSON.parse(await git(["show", `${commit}:data/catalog.json`])) as CatalogEntry[];
+			const { code, stdout } = await attempt(["show", `${commit}:data/rules.json`]);
+			const { version } = code === 0 ? (JSON.parse(stdout.toString("utf8")) as Rules) : FIRST_RULES;
+			return { entries, rules: version };
 		},
 		async publish(repo) {
 			if (!isChecked(folder)) throw new Problem("not-checked");

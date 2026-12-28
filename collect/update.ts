@@ -1,14 +1,15 @@
 import { rmSync } from "node:fs";
 import { build } from "./build.ts";
-import { check, type Failure } from "./check.ts";
+import { check, type Failure, type Published } from "./check.ts";
 import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
-import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords } from "./folder.ts";
+import { type Folder, folderAt, hash, inTurns, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
+import { RULES } from "./plugin-rules.ts";
 import { type Note, Problem, reasonOf } from "./problem.ts";
 import { type Repository, repositoryAt } from "./publish.ts";
 import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
@@ -120,7 +121,10 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	/** The decisions made by hand, which also hold for a repository's present name. */
 	const rules = (): Curation => {
 		const curation = readCuration(folder);
-		return { ...curation, removed: [...curation.removed, ...gated().renamed] };
+		const { renamed, names } = gated();
+		const { repos, badLines } = curation.submitted;
+		const now = repos.map(({ line, repo }) => ({ line, repo: names[repo.toLowerCase()] ?? repo }));
+		return { ...curation, submitted: { repos: now, badLines }, removed: [...curation.removed, ...renamed] };
 	};
 	const mayAsk = (max: number) => () => {
 		const { asked } = state();
@@ -152,14 +156,16 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const byHand = Object.entries(readCuration(folder).repos.related).flatMap(([repo, is]) =>
 				is === "yes" ? [repo] : [],
 			);
+			// What a run after a failed one knows only by its new name is on the page by the old one.
+			const shown = ((await repository.published())?.entries ?? []).map(({ repo }) => repo);
 			const today = tools.now().toISOString().slice(0, 10);
 			const { fetchJson } = tools;
-			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand], today, note, signal });
+			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand, ...shown], today, note, signal });
 			return null;
 		},
 		async gate() {
 			const candidates = readJson<Candidates>(folder.work("candidates.json"), {});
-			const result = await gate(candidates, decided(), readCuration(folder), gitHub, note);
+			const result = await gate(candidates, decided(), readCuration(folder), gitHub, note, signal);
 			write(folder.work("gate.json"), JSON.stringify(result));
 			writeRecords(decisionsFile, result.decisions);
 			return null;
@@ -171,8 +177,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			if (askModel !== null) {
 				const questions = unclear.map(({ question }) => question);
 				const answered = (at: number, related: Related) => {
-					const { question, seen } = unclear[at]!;
-					judged[question.repo] = { related, by: "model", seen };
+					const { question, seen, evidence } = unclear[at]!;
+					judged[question.repo] = { related, by: "model", seen, evidence };
 					writeRecords(decisionsFile, judged);
 					given += 1;
 					count(given);
@@ -251,7 +257,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const { kept, open } = answersFor(listed, before);
 			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
 			if (open.length > 0 && askModel !== null) {
-				const asking = inTurns(open, ({ id }) => kept[id] === undefined);
+				// In every turn, entries that wait for their first description come before those that only change.
+				const waitingFirst = open.toSorted(
+					(a, b) => Number(kept[a.id] !== undefined) - Number(kept[b.id] !== undefined),
+				);
+				const asking = inTurns(waitingFirst, ({ repo }) => repo);
 				const questions = asking.map(({ question }) => question);
 				let given = 0;
 				const answered = (at: number, answer: Answer) => {
@@ -283,8 +293,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			return null;
 		},
 		async check(_repo, _count, allowDrop) {
-			const before = (await repository.published()) ?? [];
-			const failures = check(folder, { published: before.map(({ id }) => id), curation: rules(), allowDrop });
+			const published = (await repository.published()) ?? NOTHING_PUBLISHED;
+			const failures = check(folder, { published, names: gated().names, curation: rules(), allowDrop });
 			const now = readJson<CatalogEntry[]>(folder.site("data", "catalog.json"), []);
 			const described = answers();
 			const waiting = entries().flatMap(({ id }) => (described[id] === undefined ? [id] : []));
@@ -292,7 +302,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const notes = state().notes.toSorted(
 				(a, b) => Number(b.kind === MODEL_FAILED) - Number(a.kind === MODEL_FAILED),
 			);
-			return { ...changes(before, now), waiting, failures, notes };
+			return { ...changes(published.entries, now), waiting, failures, notes };
 		},
 	};
 
@@ -353,7 +363,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	};
 }
 
-const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], unknown: [], renamed: [] };
+const NOTHING_PUBLISHED: Published = { entries: [], rules: RULES.version };
+const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], unknown: [], renamed: [], names: {} };
 
 /**
  * The answers that still have an entry, and the entries whose own text no answer was made from. An entry that moved
@@ -373,22 +384,6 @@ export function answersFor(
 		if (answer?.textHash !== entry.textHash) open.push(entry);
 	}
 	return { kept, open };
-}
-
-/**
- * One entry of each repository, then a second of each, and so on, so that none with many entries uses up the requests.
- * In every turn, entries that wait for their first description come before those that only change.
- */
-function inTurns(entries: readonly PicturedEntry[], isWaiting: (entry: PicturedEntry) => boolean): PicturedEntry[] {
-	const turns = new Map<string, number>();
-	return [...entries.filter(isWaiting), ...entries.filter((entry) => !isWaiting(entry))]
-		.map((entry) => {
-			const turn = turns.get(entry.repo) ?? 0;
-			turns.set(entry.repo, turn + 1);
-			return { entry, turn };
-		})
-		.sort((a, b) => a.turn - b.turn)
-		.map(({ entry }) => entry);
 }
 
 /** Stars and dates change every day: an entry counts as changed when what it says does. */

@@ -72,6 +72,8 @@ export const messages = catalogPlugin.messages({
 		problem_git: "Git failed in the working copy",
 		"problem_not-checked": "The page changed after its checks, so it wasn't published",
 		"problem_not-checkedHelp": "Run it again.",
+		problem_submissions: "The list of submitted repositories can't be read",
+		problem_submissionsHelp: "Put submissions.txt back on the main branch, as a plain file. It may be empty.",
 		"problem_cut-off": "It was cut off too often",
 		"problem_cut-offHelp": "Run it again.",
 		problem_unexpected: "Something went wrong",
