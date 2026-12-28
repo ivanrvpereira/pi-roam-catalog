@@ -3,7 +3,7 @@ import type { GitHub } from "./github.ts";
 import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
 import { secretsIn } from "./secrets.ts";
 
-/** Pi Roam became public with this day. Older repositories stay out, whatever they hold. */
+/** Pi Roam became public with this day. Of an older repository only plugins are listed, and only once it was submitted. */
 export const FIRST_DAY = "2026-12-13";
 export const DIRECTORY = { repo: "exomoon0/pi-roam-directory", path: "data/plugins.json" };
 

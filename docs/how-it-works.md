@@ -6,7 +6,7 @@ What a run reads, decides, checks and publishes, how the page orders entries, an
 
 1. `prepare`: updates the working copy and its hand-made decisions, also when a run goes on.
 2. `discover`: searches GitHub, npm and [pi-roam-directory](https://github.com/exomoon0/pi-roam-directory).
-3. `gate`: decides by removal list, visibility and date before any file is read.
+3. `gate`: decides by removal list, visibility and date before any file is read. Then it looks for evidence in the repositories that nothing says anything about yet.
 4. `judge`: asks the model about repositories that don't show whether they have to do with Pi Roam. Unsure means out.
 5. `fetch`: reads the repositories that changed and chooses the pictures.
 6. `describe`: asks the model about entries that are new or whose own text changed.
@@ -19,9 +19,26 @@ One bad repository, entry or picture doesn't stop a run: it is left out, or stay
 
 An install command is made anew from the entry's own repository, or from an npm package that the repository itself declares and its text names. It keeps the branch, tag or version that the entry's own README names first. Where that README names no source, it keeps one only if all other texts agree on it. A commit is left off: it would keep people on it for good.
 
+## Which repositories have to do with Pi Roam
+
+A repository is a clear case when a `plugin.json` in it names Pi Roam's schema, or the `package.json` beside one or at the top names Pi Roam's package. For any other, the model gets its description, topics and the names at its top, where its `plugin.json` files are, and the lines of its README around mentions of Pi Roam. It is asked again only when one of these or the question changes. Repositories nobody judged yet come first, and their owners take turns.
+
+## What counts as a plugin
+
+A run goes by the rules of Pi Roam 1.12:
+
+- A `plugin.json` that Pi Roam reads: a name, version, title and description it takes, and no more than 16 KiB.
+- A `server`, `worker` or `web` file (`.ts`, `.tsx`, `.js` or `.mjs`) at the top of the plugin's folder, no two of one kind. Where there is none, the folder's `src` counts, unless the repository lists its plugins.
+- Where the repository's `package.json` lists its plugins in `chord.plugins`, only those.
+- A plugin inside another plugin's folder is a part of it.
+
 ## Check and publish
 
-The check refuses the page when more than 10% of the entries are gone, an entry has no category or summary, a picture is missing, the data isn't valid, or something looks like a secret. Then nothing is published and the public page stays as it was. Publishing refuses anything but exactly the content that passed, and any repository but the one the run was for.
+The check refuses the page when too much is gone, an entry has no category or summary, a picture is missing, the data isn't valid, or something looks like a secret. Then nothing is published and the public page stays as it was.
+
+Too much is gone when more than 10% of the published entries are, or more than half of a category that had ten or more. Entries are compared one by one, so new ones don't make up for lost ones, and a plugin whose repository is now listed as a project is lost. A renamed repository, a removal, and in the first run by new rules what these leave out on purpose don't count. The check names what is gone and why.
+
+Publishing refuses anything but exactly the content that passed, and any repository but the one the run was for.
 
 The page and its data are on the `gh-pages` branch, always as one commit, so replaced and removed pictures don't pile up. `data/excluded.json` there says what was left out and why. The plugin never commits to `main`.
 
@@ -39,6 +56,10 @@ A search shows the best match first: the exact title, then words in the title, t
 | `repos.json` | Repositories that are related or not, forks that became projects of their own, and repositories to leave out. |
 | `plugins.json` | Where copied plugins come from, and names of examples. |
 | `pictures.json` | Pictures to skip or add, and which part of an animation to show. |
+
+`submissions.txt` at the top of `main` holds the repositories people suggested and a maintainer accepted: one `owner/name` a line, and `#` starts a comment. They need not be found by a search or judged, and may be older than Pi Roam; then only their plugins are listed. All other rules hold for them too. A bad line is noted and left out. Without the file, or where it is a link, a run fails.
+
+In a pull request, a check reads the new lines and their repositories through GitHub's API. It names lines that were taken out. It doesn't look for copies of listed plugins.
 
 A removal wins over everything else, also after the repository is renamed. While GitHub can't say what a repository with a removal is called now, no run goes on.
 

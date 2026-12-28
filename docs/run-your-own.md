@@ -29,7 +29,7 @@ The plugin has its own clock and needs no session and no open page. A run that a
 
 ## The model
 
-The model gets the text of one repository or one entry at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories. Descriptions take turns: one entry of each repository, then a second of each, so none uses up the requests. The rest waits for the next run. Without a model, or when it fails, new entries wait and old ones keep their description, and the run's result says why it failed. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
+The model gets the text of one repository or one entry at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories, those nobody judged yet first. Descriptions take turns: one entry of each repository, then a second of each, so none uses up the requests. The rest waits for the next run. Without a model, or when it fails, new entries wait and old ones keep their description, and the run's result says why it failed. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
 
 ## Without Pi
 

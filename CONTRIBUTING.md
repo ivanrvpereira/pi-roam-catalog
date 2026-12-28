@@ -2,7 +2,9 @@
 
 ## Suggest, correct or remove an entry
 
-Use the [forms](https://github.com/ivanrvpereira/pi-roam-catalog/issues/new/choose); a pull request isn't needed. [What is listed](README.md#what-is-listed) says what fits. A listing is no review of a plugin.
+Use the [forms](https://github.com/ivanrvpereira/pi-roam-catalog/issues/new/choose). Or suggest a repository in a pull request: add `owner/name` on its own line to [`submissions.txt`](submissions.txt). A check looks whether the repository is public, holds a plugin Pi Roam can load, and isn't listed or removed. [What is listed](README.md#what-is-listed) says what fits. A listing is no review of a plugin.
+
+For maintainers: a green check of `submissions.txt` counts only if that is the only file the pull request changes.
 
 If the plugin is yours, two things help it to be found without a suggestion: the topic `pi-roam-plugin` on the GitHub repository, and Pi Roam's `$schema` in its `plugin.json`.
 
