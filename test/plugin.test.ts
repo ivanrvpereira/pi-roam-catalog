@@ -62,13 +62,15 @@ let gitHub: LocalGitHub;
 let folder: string;
 let calls: string;
 const path = process.env.PATH ?? "";
+let programs: string;
 before(() => {
-	const programs = mkdtempSync(join(tmpdir(), "catalog-gh-"));
+	programs = mkdtempSync(join(tmpdir(), "catalog-gh-"));
 	symlinkSync(at("fake-gh.mjs"), join(programs, "gh"));
 	process.env.PATH = `${programs}${delimiter}${path}`;
 });
 after(() => {
 	process.env.PATH = path;
+	rmSync(programs, { recursive: true, force: true });
 });
 beforeEach(() => {
 	gitHub = localGitHub();
