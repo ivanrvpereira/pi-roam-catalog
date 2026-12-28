@@ -88,14 +88,15 @@ export type Asking<T> = {
 
 /**
  * Asks about each question alone, so that no stranger's text can steer the answer about another's, and once more where
- * the answer can't be used. The rest stays without one. Answers why the model failed, or `null`.
+ * the answer can't be used. The rest stays without one. Answers why the model failed, or `null` where it answered all
+ * the same when asked again.
  */
 export async function askAll<T>(
 	job: Job,
 	questions: readonly Question[],
 	{ ask, accept, answered, mayAsk, signal }: Asking<T>,
 ): Promise<string | null> {
-	let failure: string | null = null;
+	const failures = new Map<number, string>();
 	let failedInARow = 0;
 	let open = questions.map((question, at) => ({ at, question }));
 	for (let round = 0; round < 2; round++) {
@@ -105,10 +106,11 @@ export async function askAll<T>(
 			try {
 				const answer = accept(answerIn(await ask(promptOf(job, question))));
 				failedInARow = 0;
+				failures.delete(at);
 				if (answer === null) unanswered.add(at);
 				else answered(at, answer);
 			} catch (error) {
-				failure = reasonOf(error, signal);
+				failures.set(at, reasonOf(error, signal));
 				failedInARow += 1;
 				unanswered.add(at);
 			}
@@ -116,5 +118,5 @@ export async function askAll<T>(
 		signal?.throwIfAborted();
 		open = open.filter(({ at }) => unanswered.has(at));
 	}
-	return open.length > 0 ? failure : null;
+	return [...failures.values()].at(-1) ?? null;
 }

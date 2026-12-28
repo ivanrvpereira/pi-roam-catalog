@@ -154,6 +154,16 @@ describe("the next run", () => {
 		assert.deepEqual([(await update()).waiting, w.asked.length], [[], 6]);
 	});
 
+	it("says first that the model failed, whatever else isn't complete", async () => {
+		const picture = { files: { "docs/screenshot.png": "a picture" } };
+		w = world(...Array.from({ length: 10 }, (_, at) => plugin(`ann/new-${at}`, picture)));
+		const failing = async () => {
+			throw new Error("no credit left");
+		};
+		const { notes } = await update({ ...w.tools(failing), fetchPicture: async () => "HTTP 404" });
+		assert.deepEqual([notes[0], notes.length], [{ kind: "the model failed", about: "no credit left" }, 11]);
+	});
+
 	it("asks again for what a stopped run was asking about", async () => {
 		w = world(plugin("ann/one"));
 		const stopped = new AbortController();

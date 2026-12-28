@@ -10,9 +10,10 @@ export type SeenRequest = {
 	readonly context: { readonly messages: readonly { readonly role: string }[] };
 };
 
-/** What this model was asked, for the test in the same process. */
-const seen: SeenRequest[] = [];
-Object.assign(globalThis, { modelRequests: seen });
+/** What this model was asked, and what the test in the same process wants of it. */
+export type TestModel = { readonly requests: SeenRequest[]; isFailing: boolean };
+const testModel: TestModel = { requests: [], isFailing: false };
+Object.assign(globalThis, { testModel });
 
 const ANSWER = JSON.stringify({
 	related: "yes",
@@ -27,7 +28,8 @@ const provider = {
 	auth: {},
 	getModels: () => [],
 	streamSimple: (model, context, options) => {
-		seen.push({ model: model.id, key: options?.apiKey, context });
+		if (testModel.isFailing) throw new Error("no credit left");
+		testModel.requests.push({ model: model.id, key: options?.apiKey, context });
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 		const message: AssistantMessage = {
 			role: "assistant",

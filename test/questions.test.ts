@@ -33,11 +33,11 @@ describe("a model's description is taken only if it", () => {
 });
 
 describe("asking a model", () => {
-	const asking = (ask: AskModel, more: Partial<Asking<Answer>> = {}) => {
+	const asking = (ask: AskModel, more: Partial<Asking<Answer>> = {}, titles = ["a", "b", "c"]) => {
 		const answers = new Map<number, Answer>();
 		const answered = (at: number, answer: Answer) => void answers.set(at, answer);
 		const how = { ask, accept: summaryOf, answered, mayAsk: () => true, signal: undefined, ...more };
-		return { answers, failure: askAll("summary", ["a", "b", "c"].map(question), how) };
+		return { answers, failure: askAll("summary", titles.map(question), how) };
 	};
 	const titleIn = (user: string): string => (JSON.parse(user) as { title: string }).title;
 
@@ -74,6 +74,18 @@ describe("asking a model", () => {
 		assert.equal(await failure, "The operation timed out");
 		assert.deepEqual([...answers.keys()], [0, 2]);
 	});
+
+	for (const count of [1, 7, 8, 40])
+		it(`says why when the model fails for all of ${count}`, async () => {
+			const { answers, failure } = asking(
+				async () => {
+					throw new Error("no credit left");
+				},
+				{},
+				Array.from({ length: count }, (_, at) => `${at}`),
+			);
+			assert.deepEqual([await failure, answers.size], ["no credit left", 0]);
+		});
 
 	it("takes no answer that repeats something like a secret", () => {
 		assert.equal(summaryOf({ ...good, summary: `Uses the token ghp_${"a1B2".repeat(9)} for you.` }), null);

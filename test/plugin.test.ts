@@ -38,7 +38,7 @@ import {
 import { readCuration } from "../collect/curation.ts";
 import { folderAt, hash, write } from "../collect/folder.ts";
 import { Catalog, type LastRun } from "../own.ts";
-import type { SeenRequest } from "./model-code/server.ts";
+import type { TestModel } from "./model-code/server.ts";
 import { type LocalGitHub, localGitHub, plugin, type Repo } from "./world.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -106,6 +106,7 @@ function searched(names: string[], started = Date.now()): void {
 		}),
 	);
 }
+const testModel = () => (globalThis as unknown as { testModel: TestModel }).testModel;
 const isOnline = () => gitHub.git(gitHub.at(REPO), "for-each-ref").includes("refs/heads/gh-pages");
 /** Each run asks GitHub for the facts of its candidates once. */
 const runsStarted = () =>
@@ -167,8 +168,7 @@ describe("a run", () => {
 		await setUp(server);
 		await runNow();
 		await lastRun(server);
-		const requests = (globalThis as unknown as { modelRequests: SeenRequest[] }).modelRequests;
-		const { model, key, context: seen } = requests.at(-1)!;
+		const { model, key, context: seen } = testModel().requests.at(-1)!;
 		assert.deepEqual([model, key], ["faux-1", "test"]);
 		assert.deepEqual(
 			seen.messages.map(({ role }) => role),
@@ -258,6 +258,17 @@ describe("the page", { skip: process.env.CHROMIUM_BIN === undefined }, () => {
 		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 		await page.browser.evaluate(`${button("Publish this page")}.click()`);
 		await page.browser.wait(`document.querySelector('[data-catalog-outcome="published"]') !== null`);
+	});
+
+	it("says that the model failed", async () => {
+		const names = Array.from({ length: 10 }, (_, at) => `ann/plugin-${at}`);
+		gitHubHas(names.map((name) => plugin(name)));
+		searched(names);
+		await setUp(page.server);
+		testModel().isFailing = true;
+		await withCatalog(page.server, (catalog, ctx) => catalog.runNow(ctx));
+		await page.open(ADDRESS);
+		await page.browser.wait(has("the model failed: no credit left"));
 	});
 
 	it("says that gh is signed out", async () => {

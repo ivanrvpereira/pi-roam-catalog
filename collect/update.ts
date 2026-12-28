@@ -90,6 +90,7 @@ export type Updater = {
 	publish(repo: string): Promise<boolean>;
 };
 
+const MODEL_FAILED = "the model failed";
 /** One entry takes one request, or two. What is over this waits for the next run. */
 export const MODEL_REQUESTS_MAX = 300;
 /** A run that was cut off longer ago than this starts from the beginning. */
@@ -180,7 +181,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					mayAsk,
 					signal,
 				});
-				if (failure !== null) note("the model failed", failure);
+				if (failure !== null) note(MODEL_FAILED, failure);
 			}
 			if (given < unclear.length) note("repositories no model has judged", String(unclear.length - given));
 			return null;
@@ -265,7 +266,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					mayAsk,
 					signal,
 				});
-				if (failure !== null) note("the model failed", failure);
+				if (failure !== null) note(MODEL_FAILED, failure);
 			}
 			writeRecords(answersFile, kept);
 			const old = listed.filter(
@@ -285,7 +286,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const now = readJson<CatalogEntry[]>(folder.site("data", "catalog.json"), []);
 			const described = answers();
 			const waiting = entries().flatMap(({ id }) => (described[id] === undefined ? [id] : []));
-			return { ...changes(before, now), waiting, failures, notes: state().notes };
+			// First of all what holds for the whole run: the plugin's page doesn't show every note.
+			const notes = state().notes.toSorted(
+				(a, b) => Number(b.kind === MODEL_FAILED) - Number(a.kind === MODEL_FAILED),
+			);
+			return { ...changes(before, now), waiting, failures, notes };
 		},
 	};
 
