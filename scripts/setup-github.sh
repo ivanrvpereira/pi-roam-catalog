@@ -36,6 +36,7 @@ api -X PATCH "repos/$repo" \
   -f description='Unofficial, searchable catalogue of the public plugins, themes and projects for Pi Roam, and the plugin that updates it.' \
   -f homepage="https://$owner.github.io/$name/" \
   -F has_issues=true -F has_wiki=false -F has_projects=false \
+  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
   -F delete_branch_on_merge=true
 api -X PUT "repos/$repo/topics" \
