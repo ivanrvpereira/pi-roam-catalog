@@ -1,0 +1,43 @@
+# Run your own catalogue
+
+How to set up the plugin that collects the catalogue every day and publishes it to a repository of yours. **It is still being tested: please don't install it yet.**
+
+You need Pi Roam 1.10 or newer on macOS or Linux, and these programs on the machine it runs on:
+
+| Program | Debian, Ubuntu | Homebrew |
+| --- | --- | --- |
+| `git` | `git` | `git` |
+| GitHub's `gh`, signed in | [cli.github.com](https://cli.github.com) | `gh` |
+| `cwebp`, `gif2webp`, `webpmux` | `webp` | `webp` |
+
+## Set it up
+
+1. Make the GitHub repository that holds the catalogue: a public fork or copy of this one. With its `gh-pages` branch it keeps the descriptions there are; without it, the model describes every entry again.
+2. The page's links and addresses name this repository. Change them in `page/index.html` and `page/app.js` on your `main` branch.
+3. On the machine Pi runs on, run `gh auth login` as the user Pi runs as. GitHub Pages wants an admin of the repository with a verified e-mail address.
+4. Run `pi-roam plugin install git:github.com/ivanrvpereira/pi-roam-catalog`, or use **Plugins → Add plugin**.
+5. Open **Plugin catalogue** from Home. Only the Pi's owner can. It says if a program is missing or `gh` is signed out.
+6. Set the repository, the folder for the working copy, the time and time zone, and a model. The folder is made if it isn't there; one that holds anything else than a clean clone on `main` is refused. Press **Run now**.
+7. Look at the result, then press **Publish this page**, or turn on **Publish by itself**.
+8. On GitHub, under **Settings → Pages**, choose **Deploy from a branch**, `gh-pages`, `/ (root)`. GitHub then puts each publish online within minutes; a failure shows under the repository's **Actions**, not in the plugin.
+
+`scripts/setup-github.sh <owner/name>` does step 8 and sets up labels, security settings and rules as this repository has them. Read it first: it also changes the description, topics and merge settings.
+
+## When it runs
+
+The plugin has its own clock and needs no session and no open page. A run that a restart cuts off goes on afterwards. Runs missed while Pi was down are made up for by one run at the next start. There is never more than one at a time.
+
+## The model
+
+The model gets the text of one repository or one entry at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories. Descriptions take turns: one entry of each repository, then a second of each, so none uses up the requests. The rest waits for the next run. Without a model, or when it fails, new entries wait and old ones keep their description, and the run's result says why it failed. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
+
+## Without Pi
+
+The collection needs only Node 24 or newer and the programs above. It refuses to work in a folder where the plugin is at work. In a clone:
+
+```sh
+node collect/cli.ts update --repo <owner/name>
+node collect/cli.ts publish --repo <owner/name>
+```
+
+Each stage also runs alone (`node collect/cli.ts check --repo <owner/name>`). There is no model here, so new entries wait. After a large drop that you have looked at and want, run `check --allow-drop`, then `publish`.
