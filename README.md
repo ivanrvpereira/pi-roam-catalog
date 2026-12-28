@@ -50,7 +50,7 @@ The model gets one repository's text at a time: no tools, no session, no files. 
 7. `build`: writes the page into `site/`.
 8. `check`: looks at the result.
 
-One bad repository, entry or picture doesn't stop a run: it is left out, or stays as the page has it when GitHub gives no whole answer, and the run's result says which and why. Pictures over 40 megapixels or 1,000 frames aren't opened. When GitHub fails for many repositories, the run ends and the page stays.
+One bad repository, entry or picture doesn't stop a run: it is left out, or stays as the page has it when GitHub gives no whole answer, and the run's result says which and why. Pictures over 40 megapixels or 1,000 frames aren't opened. Of one repository at most 500 plugins and 10 MB of text are read, of a README line 10,000 characters. When GitHub fails for many repositories, the run ends and the page stays.
 
 The check refuses the page when more than 10% of the entries are gone, an entry has no category or summary, a picture is missing, the data isn't valid, or something looks like a secret. Then nothing is published and the public page stays as it was. Publishing refuses anything but exactly the content that passed, and any repository but the one the run was for.
 

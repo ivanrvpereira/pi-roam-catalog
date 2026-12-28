@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
+import { PLUGINS_MAX } from "../collect/fetch.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
 import { MODEL_REQUESTS_MAX, updaterAt } from "../collect/update.ts";
@@ -320,6 +321,20 @@ describe("one repository doesn't stop a run", () => {
 			...readmes.map((text, at) => plugin(`eve/${at}`, { files: { "README.md": text } })),
 		);
 		assert.deepEqual([(await update()).failures, ids().length], [[], 7]);
+	});
+
+	it("with more plugins than are read: some are listed, and a note names it", async () => {
+		const many = Array.from({ length: PLUGINS_MAX + 2 }, (_, at) => [
+			`plugins/p${at}/plugin.json`,
+			`{"name":"eve.p${at}"}`,
+		]);
+		w = world(plugin("ann/kept"), plugin("eve/odd", { files: Object.fromEntries(many) }));
+		const result = await update(w.tools(null));
+		assert.deepEqual(
+			[result.failures, result.waiting.length],
+			[[{ kind: "no entries", about: "" }], PLUGINS_MAX + 1],
+		);
+		assert.match(JSON.stringify(result.notes), /plugins left out","about":"3 of eve\/odd/);
 	});
 
 	it("with files GitHub gives no answer for: its entry stays as it was, and it is read the next time", async () => {

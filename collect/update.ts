@@ -4,7 +4,7 @@ import { check, type Failure } from "./check.ts";
 import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
-import { fetchRepos } from "./fetch.ts";
+import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
 import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
@@ -213,6 +213,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 				const files = read.files.get(facts.repo);
 				return files === undefined ? [] : [{ facts, files }];
 			});
+			for (const { facts, files } of all) {
+				const unread = pluginsUnread(files);
+				if (unread > 0)
+					note("plugins left out", `${unread} of ${facts.repo}: no more than ${PLUGINS_MAX} are read`);
+			}
 			const { selected, excluded } = select(all, curation, failed);
 			const listings = readJson<DirectoryListing[]>(folder.work("directory.json"), []);
 			const found = entriesOf(selected, listings, curation, failed).filter(({ id, repo }) => {

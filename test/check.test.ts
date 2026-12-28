@@ -76,9 +76,11 @@ describe("the check refuses a page", () => {
 		assert.deepEqual(kinds(), ["file that doesn't belong to the page"]);
 	});
 	it("with something that looks like a secret, without repeating it", () => {
-		const secret = `ghp_${"a1B2".repeat(9)}`;
-		rewrite((entries) => Object.assign(entries[0]!, { description: `Set TOKEN=${secret}` }));
-		assert.deepEqual(new Set(kinds()), new Set(["possible secret"]));
-		assert.ok(!JSON.stringify(failures()).includes(secret));
+		const part = "a1B2".repeat(9);
+		for (const secret of [`ghp_${part}`, `eyJ${part}.eyJ${part}.${part}`, `https://ann:${part}@example.com`]) {
+			rewrite((entries) => Object.assign(entries[0]!, { description: `Set TOKEN=${secret}` }));
+			assert.deepEqual(new Set(kinds()), new Set(["possible secret"]));
+			assert.ok(!JSON.stringify(failures()).includes(secret));
+		}
 	});
 });

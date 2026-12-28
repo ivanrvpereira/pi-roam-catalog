@@ -26,11 +26,14 @@ export const parsed = (text: string | undefined): Readonly<Record<string, unknow
 	}
 };
 
+const NAME_MAX = 200;
+const isName = (value: unknown): boolean => typeof value === "string" && value.length <= NAME_MAX;
+
 function manifestsOf({ files }: Repo): { readonly path: string; readonly manifest: Manifest }[] {
 	return Object.keys(files.texts)
 		.filter((path) => /(^|\/)plugin\.json$/.test(path))
 		.map((path) => ({ path: path.replace(/\/?plugin\.json$/, ""), manifest: parsed(files.texts[path]) }))
-		.filter((each): each is { path: string; manifest: Manifest } => typeof each.manifest.name === "string")
+		.filter((each): each is { path: string; manifest: Manifest } => isName(each.manifest.name))
 		.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 

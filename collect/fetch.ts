@@ -20,14 +20,25 @@ export const NO_FILES: RepoFiles = { head: null, root: "", blobs: {}, folders: {
 const NOT_ITS_OWN =
 	/(^|\/)(node_modules|vendor|dist|build|\.git|test|tests|__tests__|fixtures?|__fixtures__|testdata|third[-_]party)(\/|$)/i;
 const README = /(^|\/)readme(\.(md|markdown|mdx|rst|txt))?$/i;
-const TEXT_MAX = 400_000;
+/** What is read of one repository, far more than any that isn't made to take long has. */
+export const TEXT_MAX = 400_000;
+const TEXTS_MAX = 10_000_000;
+export const PLUGINS_MAX = 500;
+const PATH_MAX = 500;
 
 const folderOf = (path: string): string => (path.includes("/") ? posix.dirname(path) : "");
+
+const manifestsIn = (paths: readonly string[]): string[] =>
+	paths.filter((path) => posix.basename(path) === "plugin.json" && !NOT_ITS_OWN.test(path));
+
+/** Plugins that are left out because their repository has too many. */
+export const pluginsUnread = ({ blobs }: RepoFiles): number =>
+	Math.max(0, manifestsIn(Object.keys(blobs)).length - PLUGINS_MAX);
 
 /** The manifests, their package files, and the READMEs beside or above them. */
 export function wantedTexts(blobs: RepoFiles["blobs"]): string[] {
 	const paths = Object.keys(blobs);
-	const manifests = paths.filter((path) => posix.basename(path) === "plugin.json" && !NOT_ITS_OWN.test(path));
+	const manifests = manifestsIn(paths).slice(0, PLUGINS_MAX);
 	const folders = new Set(["", ...manifests.map(folderOf)]);
 	const near = new Set(folders);
 	for (let folder of folders)
@@ -41,7 +52,12 @@ export function wantedTexts(blobs: RepoFiles["blobs"]): string[] {
 			README.test(path) &&
 			(near.has(folderOf(path)) || [".github/readme.md", "docs/readme.md"].includes(path.toLowerCase())),
 	);
-	return [...new Set([...manifests, ...packages, ...readmes])].filter((path) => blobs[path]![1] < TEXT_MAX);
+	let size = 0;
+	return [...new Set([...manifests, ...packages, ...readmes])].filter((path) => {
+		if (blobs[path]![1] >= TEXT_MAX || size + blobs[path]![1] > TEXTS_MAX) return false;
+		size += blobs[path]![1];
+		return true;
+	});
 }
 
 const fileOf = (repo: string): string => `${repo.replace("/", "__")}.json`;
@@ -91,7 +107,8 @@ async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before:
 			return id === undefined ? [] : [[id, text] as const];
 		}),
 	);
-	const wanted = wantedTexts(tree.blobs).map((path) => ({ path, id: tree.blobs[path]![0] }));
+	const blobs = Object.fromEntries(Object.entries(tree.blobs).filter(([path]) => path.length <= PATH_MAX));
+	const wanted = wantedTexts(blobs).map((path) => ({ path, id: blobs[path]![0] }));
 	const missing = [...new Set(wanted.map(({ id }) => id))].filter((id) => !known.has(id));
 	const got = missing.length === 0 ? new Map<string, string>() : await gitHub.texts(facts.repo, missing);
 	const texts = Object.fromEntries(
@@ -100,5 +117,5 @@ async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before:
 			return text === undefined ? [] : [[path, text]];
 		}),
 	);
-	return { head, ...tree, texts, ahead };
+	return { head, ...tree, blobs, texts, ahead };
 }

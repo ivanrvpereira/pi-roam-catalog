@@ -19,38 +19,95 @@ export function slugs({ name, title, path }: { name: string; title: string; path
 	return new Set(all.filter((each) => each.length > 2));
 }
 
-/** The part of a shared README about one plugin: its heading's section, else the lines naming it, else nothing. */
-export function section(readme: string, plugin: { name: string; title: string; path: string }): string {
-	const keys = [...slugs(plugin)].map(plain);
+/** Longer lines are cut, so that what looks at one line has little to look at. */
+const LINE_MAX = 10_000;
+export const withoutLongLines = (text: string): string =>
+	text
+		.split("\n")
+		.map((line) => line.slice(0, LINE_MAX))
+		.join("\n");
+
+type Named = { readonly name: string; readonly title: string; readonly path: string };
+const HEADINGS_MAX = 1_000;
+const SECTION_MAX = 20_000;
+/** What follows a folder's name where it is meant and not the start of a longer one. */
+const AFTER_PATH = /[/)`\]|]|[^\S\n]/;
+
+/**
+ * Finds the part of a shared README about one plugin: its heading's section, else the lines naming it, else nothing.
+ * The README is taken apart once for all its plugins.
+ */
+export function sectionsOf(readme: string): (plugin: Named) => string {
 	const lines = readme.split("\n");
-	const heads: { readonly at: number; readonly level: number; readonly text: string }[] = [];
+	const heads = headingsIn(lines);
+	const lower = readme.toLowerCase();
+	const lineAt = new Map<number, number>();
+	let start = 0;
+	for (const [at, line] of lower.split("\n").entries()) {
+		lineAt.set(start, at);
+		start += line.length + 1;
+	}
+	/** The lines that hold `words`, where `isMeant` takes the character after them. */
+	const linesWith = (words: string, isMeant: (next: string) => boolean): number[] => {
+		const found: number[] = [];
+		for (let at = lower.indexOf(words); at !== -1; ) {
+			const end = at + words.length;
+			if (!isMeant(lower[end] ?? "")) at = lower.indexOf(words, end);
+			else {
+				found.push(lineAt.get(lower.lastIndexOf("\n", at) + 1)!);
+				const next = lower.indexOf("\n", end);
+				at = next === -1 ? -1 : lower.indexOf(words, next);
+			}
+		}
+		return found;
+	};
+	const joined = (numbers: readonly number[]): string =>
+		numbers
+			.map((at) => lines[at]!)
+			.join("\n")
+			.slice(0, SECTION_MAX)
+			.trim();
+
+	return (plugin) => {
+		const keys = [...slugs(plugin)].map(plain);
+		let best: Heading | undefined;
+		for (const [n, head] of heads.entries()) {
+			const { level, text } = head;
+			if ((level === 1 && n === 0) || text.length >= 90 || !keys.some((key) => text.includes(key))) continue;
+			if (best === undefined || text.length < best.text.length) best = head;
+		}
+		if (best !== undefined) {
+			const { from, to } = best;
+			return joined(Array.from({ length: Math.min(to - from, SECTION_MAX) }, (_, at) => from + at));
+		}
+		const path = plugin.path.toLowerCase();
+		const naming = new Set([
+			...(path === "" ? [] : linesWith(path, (next) => AFTER_PATH.test(next))),
+			...linesWith(`\`${plugin.name.toLowerCase()}\``, () => true),
+		]);
+		return joined([...naming].sort((a, b) => a - b).slice(0, SECTION_MAX));
+	};
+}
+
+type Heading = { readonly level: number; readonly text: string; readonly from: number; to: number };
+
+/** The headings outside of code blocks, each with the lines up to the next one of its level or above. */
+function headingsIn(lines: readonly string[]): Heading[] {
+	const heads: Heading[] = [];
+	const open: Heading[] = [];
 	let fenced = false;
-	for (const [at, line] of lines.entries()) {
+	for (const [from, line] of lines.entries()) {
 		if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
 		const head = fenced ? null : /^(#{1,6})\s+(.*)/.exec(line);
-		if (head)
-			heads.push({
-				at,
-				level: head[1]!.length,
-				text: plain(head[2]!.slice(0, HEADING_MAX).replace(/\]\([^)]*\)/g, " ")),
-			});
+		if (!head || heads.length === HEADINGS_MAX) continue;
+		const level = head[1]!.length;
+		while (open.length > 0 && open.at(-1)!.level >= level) open.pop()!.to = from;
+		const text = plain(head[2]!.slice(0, HEADING_MAX).replace(/\]\([^)]*\)/g, " "));
+		const heading: Heading = { level, text, from, to: lines.length };
+		heads.push(heading);
+		open.push(heading);
 	}
-	let best: { readonly length: number; readonly from: number; readonly to: number } | undefined;
-	for (const [n, { at, level, text }] of heads.entries()) {
-		if ((level === 1 && n === 0) || text.length >= 90 || !keys.some((key) => text.includes(key))) continue;
-		const to = heads.slice(n + 1).find((next) => next.level <= level)?.at ?? lines.length;
-		if (best === undefined || text.length < best.length) best = { length: text.length, from: at, to };
-	}
-	if (best !== undefined) return lines.slice(best.from, best.to).join("\n").trim();
-	const path = plugin.path.toLowerCase();
-	const name = `\`${plugin.name.toLowerCase()}\``;
-	const namesPath = (line: string) =>
-		path !== "" &&
-		line.split(path).some((_, at, all) => at < all.length - 1 && /^[/)`\]\s|]/.test(all.slice(at + 1).join(path)));
-	return lines
-		.filter((line) => namesPath(line.toLowerCase()) || line.toLowerCase().includes(name))
-		.join("\n")
-		.trim();
+	return heads;
 }
 
 /** The first heading as plain text. */
@@ -60,9 +117,9 @@ export const titleOf = (readme: string): string =>
 		.replace(/<[^>]+>|!?\[([^\]]*)\]\([^)]*\)|[`*]/g, (_, label: string | undefined) => label ?? "")
 		.trim();
 
-/** Every repetition has an end and one way to match, so that no text can make this take long. */
+/** Every repetition has an end, one way to match, and stops where the next match may start: no text makes this take long. */
 const IMAGE =
-	/!\[((?:[^[\]]|\[[^\]]{0,300}\]){0,300})\]\(\s{0,20}<?([^)\s>]{1,1000})(?:[\s>][^)]{0,300})?\)|!\[([^\]]{0,300})\]\[([^\]]{0,300})\]|<(?:img|video)\b[^>]{0,2000}>/gis;
+	/!\[([^[\]]{0,300}(?:\[[^[\]]{0,300}\][^[\]]{0,300}){0,3})\]\(\s{0,20}<?([^()\s>]{1,1000})(?:[\s>][^)]{0,300})?\)|!\[([^\]]{0,300})\]\[([^\]]{0,300})\]|<(?:img|video)\b[^<>]{0,2000}>/gis;
 const NAMED_ADDRESS = /^[ \t]{0,20}\[([^\]\n]{1,300})\]:\s{0,20}<?(\S{1,1000}?)>?(?:\s|$)/gm;
 const HEADING_MAX = 500;
 const SMALL_WIDTH = 130;
@@ -76,9 +133,9 @@ function references(readme: string): { readonly url: string; readonly alt: strin
 		}
 		const attribute = /^<video/i.test(tag) ? "poster" : "src";
 		const address = new RegExp(`${attribute}\\s*=\\s*["']([^"']+)`).exec(tag)?.[1];
-		const width = Number(/width\s*=\s*["']?(\d+)(?!\d*%)/.exec(tag)?.[1] ?? SMALL_WIDTH);
+		const width = Number(/width\s*=\s*["']?(\d{1,9})(?![\d%])/.exec(tag)?.[1] ?? SMALL_WIDTH);
 		if (address === undefined || width < SMALL_WIDTH) return [];
-		return [{ url: address, alt: /alt\s*=\s*(["'])(.*?)\1/s.exec(tag)?.[2] ?? "" }];
+		return [{ url: address, alt: /alt\s*=\s*(["'])(.{0,1000}?)\1/s.exec(tag)?.[2] ?? "" }];
 	});
 }
 
@@ -91,8 +148,7 @@ const decoded = (text: string): string => {
 };
 
 /** The pictures a README in folder `base` of `repo` shows from the same author, in order. */
-export function pictures(readme: string, base: string, repo: string, paths: readonly string[]): PictureRef[] {
-	const known = new Set(paths);
+export function pictures(readme: string, base: string, repo: string, known: ReadonlySet<string>): PictureRef[] {
 	return references(readme).flatMap(({ url: written, alt: words }): PictureRef[] => {
 		const alt = words.replace(/\s+/g, " ").trim();
 		const url = written.replaceAll("&amp;", "&").trim().replace(/^\/\//, "https://");
@@ -125,8 +181,9 @@ export function pictures(readme: string, base: string, repo: string, paths: read
 			.slice(raw ? 2 : 3)
 			.join("/")
 			.replace(/^refs\/heads\//, "");
-		const path = paths.find((each) => rest.endsWith(`/${each}`));
-		if (path !== undefined) return [{ kind: "repo", ref: path, alt }];
+		// A branch's name may hold slashes too: the longest path there is counts.
+		for (let at = rest.indexOf("/"); at !== -1; at = rest.indexOf("/", at + 1))
+			if (known.has(rest.slice(at + 1))) return [{ kind: "repo", ref: rest.slice(at + 1), alt }];
 		return [{ kind: "url", ref: `https://raw.githubusercontent.com/${repo}/${rest}`, alt }];
 	});
 }

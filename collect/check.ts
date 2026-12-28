@@ -100,7 +100,7 @@ function entriesIn(folder: Folder, fail: (kind: string, about?: string) => void)
 	try {
 		const entries: unknown = JSON.parse(readFileSync(folder.site("data", "catalog.json"), "utf8"));
 		const page = readFileSync(folder.site("data.js"), "utf8");
-		const shown = JSON.parse(page.slice(PAGE_DATA.length).replace(/;\s*$/, "")).entries;
+		const shown = JSON.parse(page.slice(PAGE_DATA.length, page.lastIndexOf(";"))).entries;
 		if (!page.startsWith(PAGE_DATA) || JSON.stringify(shown) !== JSON.stringify(entries))
 			fail("page shows other data");
 		if (Array.isArray(entries)) return entries;

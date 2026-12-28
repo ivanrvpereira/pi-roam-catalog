@@ -2,9 +2,9 @@ import { posix } from "node:path";
 import type { Curation } from "./curation.ts";
 import type { DirectoryListing } from "./discover.ts";
 import { hash } from "./folder.ts";
-import { installOf } from "./install.ts";
+import { commandsIn, installOf } from "./install.ts";
 import { mayCopyPictures, statedLicence, UNCLEAR } from "./licence.ts";
-import { pictures, section, slugs, titleOf } from "./readme.ts";
+import { pictures, sectionsOf, slugs, titleOf, withoutLongLines } from "./readme.ts";
 import { secretsIn } from "./secrets.ts";
 import { type Failed, parsed, type Repo, type Selected } from "./select.ts";
 import type { Candidate, EntryBase, FoundEntry } from "./types.ts";
@@ -14,7 +14,14 @@ const EXCERPT_MAX = 3500;
 const README_KEPT = 5000;
 const CANDIDATES_MAX = 9;
 
-const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+const TITLE_MAX = 200;
+const DESCRIPTION_MAX = 2_000;
+const VERSION_MAX = 100;
+/** Pictures no README shows that are looked at in one repository. */
+const PICTURES_MAX = 1_000;
+
+const text = (value: unknown, max: number): string | null =>
+	typeof value === "string" && value !== "" ? value.slice(0, max) : null;
 const join = (folder: string, name: string): string => (folder === "" ? name : `${folder}/${name}`);
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
 
@@ -54,32 +61,47 @@ function listingIndex(listings: readonly DirectoryListing[]): Listings {
 	return index;
 }
 
-function readmeAt({ files }: Repo, folder: string): string | null {
-	const here = Object.keys(files.texts)
-		.filter((path) => folderOf(path) === folder && /^readme(\.\w+)?$/i.test(posix.basename(path)))
+type Readme = { readonly path: string; readonly text: string };
+
+/** The README of each folder that has one. */
+function readmesOf({ files }: Repo): ReadonlyMap<string, Readme> {
+	const paths = Object.keys(files.texts)
+		.filter((path) => /^readme(\.\w+)?$/i.test(posix.basename(path)))
 		.sort((a, b) => Number(!/\.md$/i.test(a)) - Number(!/\.md$/i.test(b)) || (a < b ? -1 : 1));
-	const elsewhere =
-		folder === ""
-			? [".github/README.md", "docs/README.md"].find((path) => files.texts[path] !== undefined)
-			: undefined;
-	return here[0] ?? elsewhere ?? null;
+	const byFolder = new Map<string, string>();
+	for (const path of paths) if (!byFolder.has(folderOf(path))) byFolder.set(folderOf(path), path);
+	const elsewhere = [".github/README.md", "docs/README.md"].find((path) => files.texts[path] !== undefined);
+	if (elsewhere !== undefined && !byFolder.has("")) byFolder.set("", elsewhere);
+	return new Map(
+		[...byFolder].map(([folder, path]) => [folder, { path, text: withoutLongLines(files.texts[path]!) }]),
+	);
 }
 
 function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listings, curation: Curation): FoundEntry[] {
 	const { facts, files } = repo;
-	const plugins = mates.filter(({ type }) => type === "plugin");
-	const rootReadme = readmeAt(repo, "");
-	const rootText = rootReadme === null ? "" : files.texts[rootReadme]!;
+	const plugins = mates.filter((mate) => mate.type === "plugin");
+	const readmes = readmesOf(repo);
+	const rootReadme = readmes.get("") ?? null;
+	const rootText = rootReadme?.text ?? "";
+	const rootCommands = commandsIn(rootText);
+	const rootPackage = parsed(files.texts["package.json"]);
+	const heading = titleOf(rootText);
+	const sections = new Map<Readme, ReturnType<typeof sectionsOf>>();
+	const sectionOf = (readme: Readme, plugin: Parameters<ReturnType<typeof sectionsOf>>[0]): string => {
+		const find = sections.get(readme) ?? sectionsOf(readme.text);
+		sections.set(readme, find);
+		return find(plugin);
+	};
+	const paths = new Set(Object.keys(files.blobs));
+	const shelf = shelfOf(repo, plugins);
 	return mates.map((mate): FoundEntry => {
 		const { path, type } = mate;
 		const others = plugins.filter((other) => other !== mate);
 		const manifest: Readonly<Record<string, unknown>> = mate.type === "plugin" ? mate.manifest : {};
 		const ownPackage = parsed(files.texts[join(path, "package.json")]);
-		const rootPackage = parsed(files.texts["package.json"]);
-		const name = text(manifest.name) ?? facts.repo.split("/")[1]!;
-		const heading = type === "project" ? titleOf(rootText) : "";
-		const title =
-			text(manifest.title) ?? (heading.length > 2 && heading.length < 60 ? heading : facts.repo.split("/")[1]!);
+		const name = text(manifest.name, TITLE_MAX) ?? facts.repo.split("/")[1]!;
+		const hasHeading = type === "project" && heading.length > 2 && heading.length < 60;
+		const title = text(manifest.title, TITLE_MAX) ?? (hasHeading ? heading : facts.repo.split("/")[1]!);
 		const named = { name, title, path };
 		const clash = type === "project" && plugins.some((plugin) => plugin.path === "");
 		const licences = [facts.licence, statedLicence(ownPackage), statedLicence(rootPackage)];
@@ -96,20 +118,20 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 			name,
 			title,
 			author: facts.owner,
-			description: text(manifest.description) ?? facts.description,
+			description: text(manifest.description, DESCRIPTION_MAX) ?? facts.description,
 			stars: facts.stars,
 			createdAt: facts.createdAt,
 			pushedAt: facts.pushedAt,
 			archived: facts.archived,
 			license: licences.find((each) => each !== null && each !== UNCLEAR) ?? null,
 			version:
-				text(manifest.version) ??
-				text(ownPackage.version) ??
-				(type === "project" ? text(rootPackage.version) : null),
+				text(manifest.version, VERSION_MAX) ??
+				text(ownPackage.version, VERSION_MAX) ??
+				(type === "project" ? text(rootPackage.version, VERSION_MAX) : null),
 			piVersion: needsPi(ownPackage) ?? needsPi(rootPackage),
 		};
 
-		const own = nearestReadme(repo, path);
+		const own = nearestReadme(readmes, path);
 		const sharedAbove =
 			own !== null &&
 			own.folder !== path &&
@@ -117,22 +139,22 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 		const sharedAtRoot =
 			type === "plugin" && own !== null && path === "" && others.some((other) => other.path !== "");
 		const shared = sharedAbove || sharedAtRoot;
-		const whole = own === null ? "" : files.texts[own.readme]!;
-		const part = shared && path !== "" ? section(whole, named) : whole;
+		const whole = own?.readme.text ?? "";
+		const part = own !== null && shared && path !== "" ? sectionOf(own.readme, named) : whole;
 		const single = others.length === 0 || type === "project";
-		const rootPart = rootReadme === null ? "" : single ? rootText : section(rootText, named);
+		const rootPart = rootReadme === null ? "" : single ? rootText : sectionOf(rootReadme, named);
 		const short =
 			own !== null && !shared && (part || whole).length < 400 && rootReadme !== null && rootReadme !== own.readme;
 		const body = [part || whole, ...(short && rootPart !== "" ? [rootPart] : [])].join("\n\n---\n\n").trim();
 		const readme = body.slice(0, README_KEPT);
 
 		const references = [
-			...(own === null ? [] : pictures(part, folderOf(own.readme), facts.repo, Object.keys(files.blobs))),
+			...(own === null ? [] : pictures(part, folderOf(own.readme.path), facts.repo, paths)),
 			...(rootReadme !== null && rootReadme !== own?.readme
-				? pictures(rootPart, folderOf(rootReadme), facts.repo, Object.keys(files.blobs))
+				? pictures(rootPart, folderOf(rootReadme.path), facts.repo, paths)
 				: []),
 		];
-		const candidates = candidatesFor(repo, named, others, single, references, curation);
+		const candidates = candidatesFor(repo, named, shelf, single, references, curation);
 		const question = {
 			type,
 			title,
@@ -147,10 +169,10 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 			...base,
 			install: installOf({
 				entry: base,
-				files,
-				own: part,
-				root: rootText,
-				listed: listing?.install_cmd ?? "",
+				packages: [ownPackage, rootPackage],
+				own: part === rootText ? rootCommands : commandsIn(part),
+				root: rootCommands,
+				listed: commandsIn(listing?.install_cmd ?? ""),
 				isSingle: plugins.length <= 1,
 			}),
 			mayCopyPictures: mayCopyPictures(licences),
@@ -163,10 +185,13 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 
 const folderOf = (path: string): string => (path.includes("/") ? posix.dirname(path) : "");
 
-function nearestReadme(repo: Repo, path: string): { readonly readme: string; readonly folder: string } | null {
+function nearestReadme(
+	readmes: ReadonlyMap<string, Readme>,
+	path: string,
+): { readonly readme: Readme; readonly folder: string } | null {
 	for (let folder = path; ; folder = folderOf(folder)) {
-		const readme = readmeAt(repo, folder);
-		if (readme !== null) return { readme, folder };
+		const readme = readmes.get(folder);
+		if (readme !== undefined) return { readme, folder };
 		if (folder === "") return null;
 	}
 }
@@ -175,7 +200,7 @@ function needsPi(manifest: Readonly<Record<string, unknown>>): string | null {
 	for (const field of ["peerDependencies", "dependencies"]) {
 		const ranges = manifest[field];
 		if (typeof ranges === "object" && ranges !== null && PACKAGE in ranges)
-			return text((ranges as Record<string, unknown>)[PACKAGE]);
+			return text((ranges as Record<string, unknown>)[PACKAGE], VERSION_MAX);
 	}
 	return null;
 }
@@ -208,10 +233,61 @@ function scoreOf(path: string, alt: string, rank: number): number {
 
 const letters = (words: string): string => words.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+type Plugin = Extract<Selected, { type: "plugin" }>;
+
+/** A picture that lies in the repository, and which plugins' folders it is in and whose names it has. */
+type Shelved = {
+	readonly file: string;
+	readonly spelled: string;
+	/** Its name without what tells variants of one picture apart. */
+	readonly stem: string;
+	readonly inside: ReadonlySet<string>;
+	readonly names: ReadonlySet<string>;
+};
+
+/** The pictures of a repository that may show a plugin although no README says so. */
+function shelfOf({ files }: Repo, plugins: readonly Plugin[]): Shelved[] {
+	const folders = new Set(plugins.map(({ path }) => path).filter((path) => path !== ""));
+	const names = plugins.map(({ path, manifest }) => ({
+		path,
+		slugs: [...slugs({ name: manifest.name, title: text(manifest.title, TITLE_MAX) ?? "", path })]
+			.map(letters)
+			.filter((slug) => slug.length > 3),
+	}));
+	return Object.keys(files.blobs)
+		.filter(
+			(file) =>
+				PICTURE.test(file) &&
+				!NO_SCREENSHOT.test(file) &&
+				PICTURE_FOLDER.test(folderOf(file)) &&
+				files.blobs[file]![1] >= PICTURE_MIN_BYTES,
+		)
+		.sort()
+		.slice(0, PICTURES_MAX)
+		.map((file) => {
+			const base = posix.basename(file);
+			const inside = new Set<string>();
+			for (let folder = folderOf(file); folder !== ""; folder = folderOf(folder))
+				if (folders.has(folder)) inside.add(folder);
+			const spelled = letters(base);
+			return {
+				file,
+				spelled: letters(file),
+				stem: letters(base.replace(/\.[^.]*$/, "").replace(/(dark|light|desktop|mobile|en|zh|\d+)/gi, "")),
+				inside,
+				names: new Set(
+					names.filter(({ slugs }) => slugs.some((slug) => spelled.includes(slug))).map(({ path }) => path),
+				),
+			};
+		});
+}
+
+const holdsOther = (paths: ReadonlySet<string>, path: string): boolean => paths.size > (paths.has(path) ? 1 : 0);
+
 function candidatesFor(
 	{ facts, files }: Repo,
 	named: { readonly name: string; readonly title: string; readonly path: string },
-	others: readonly Selected[],
+	shelf: readonly Shelved[],
 	single: boolean,
 	references: ReturnType<typeof pictures>,
 	curation: Curation,
@@ -227,26 +303,15 @@ function candidatesFor(
 	}
 	const { path } = named;
 	const own = [...slugs(named)].map(letters);
-	const othersNames = others.flatMap((other) =>
-		other.type === "plugin"
-			? [...slugs({ name: other.manifest.name, title: String(other.manifest.title ?? ""), path: other.path })].map(
-					letters,
-				)
-			: [],
-	);
-	for (const file of Object.keys(files.blobs).sort()) {
-		if (!PICTURE.test(file) || seen.has(file) || NO_SCREENSHOT.test(file) || !PICTURE_FOLDER.test(folderOf(file)))
-			continue;
-		if (files.blobs[file]![1] < PICTURE_MIN_BYTES) continue;
-		const inside = path !== "" && file.startsWith(`${path}/`);
-		const anothers = others.some((other) => other.path !== "" && file.startsWith(`${other.path}/`));
-		const base = posix.basename(file);
-		const stem = letters(base.replace(/\.[^.]*$/, "").replace(/(dark|light|desktop|mobile|en|zh|\d+)/gi, ""));
+	for (const { file, spelled, stem, inside: folders, names: called } of shelf) {
+		if (seen.has(file)) continue;
+		const inside = folders.has(path);
+		const anothers = holdsOther(folders, path);
+		const words = inside ? letters(file.slice(path.length)) : spelled;
 		const names =
-			own.some((slug) => slug.length > 3 && letters(inside ? file.slice(path.length) : file).includes(slug)) ||
+			own.some((slug) => slug.length > 3 && words.includes(slug)) ||
 			(stem.length > 4 && own.some((slug) => slug.length > 4 && (stem.includes(slug) || slug.includes(stem))));
-		const namesAnother = othersNames.some((slug) => slug.length > 3 && letters(base).includes(slug));
-		if (inside || (single && !anothers) || (names && !namesAnother && !anothers)) {
+		if (inside || (single && !anothers) || (names && !holdsOther(called, path) && !anothers)) {
 			found.push({ score: scoreOf(file, "", 4) - (inside || names ? 0 : 4), kind: "repo", ref: file, alt: "" });
 			seen.add(file);
 		}

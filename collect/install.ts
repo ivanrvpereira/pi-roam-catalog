@@ -1,5 +1,3 @@
-import type { RepoFiles } from "./fetch.ts";
-import { parsed } from "./select.ts";
 import type { EntryBase } from "./types.ts";
 
 /** What a README's install command names. Nothing else of the command is kept. */
@@ -40,22 +38,39 @@ function sourceOf(written: string): Source | null {
 const INSTALL = /\bplugin install\s+(?:--yes\s+)?(["']?)([^\s"'`]+)\1(?=[\s`]|$)/g;
 const ADDRESS = /`((?:git:|https:\/\/)github\.com\/[^\s`]+)`/g;
 
-const sourcesIn = (text: string, shape: RegExp, group: number): Source[] =>
-	text.split("\n").flatMap((line) =>
-		[...line.matchAll(shape)].flatMap((found) => {
-			const source = sourceOf(found[group]!);
-			return source === null ? [] : [source];
-		}),
-	);
+const FOLDER = /\bplugin install\s+(?:--yes\s+)?["']?([^\s"'`]+)/g;
+
+/** What a text says about installing, in its order. */
+export type Commands = {
+	/** What its install commands name. */
+	readonly installed: readonly Source[];
+	/** Addresses on GitHub written as code, without a command. */
+	readonly addresses: readonly Source[];
+	/** The folders its install commands name, or anything else they do. */
+	readonly folders: readonly string[];
+};
+
+export function commandsIn(text: string): Commands {
+	const lines = text.split("\n");
+	const named = (shape: RegExp, group: number) =>
+		lines.flatMap((line) => [...line.matchAll(shape)].map((found) => found[group]!));
+	const sources = (written: readonly string[]) => written.map(sourceOf).filter((source) => source !== null);
+	return {
+		installed: sources(named(INSTALL, 2)),
+		addresses: sources(named(ADDRESS, 1)),
+		folders: named(FOLDER, 1).map((folder) => folder.replace(/\/$/, "")),
+	};
+}
 
 export type Installing = {
 	readonly entry: Pick<EntryBase, "repo" | "path" | "type">;
-	readonly files: RepoFiles;
+	/** The entry's own `package.json` and the repository's. */
+	readonly packages: readonly Readonly<Record<string, unknown>>[];
 	/** What the README says about this entry, and what the repository's own README says. */
-	readonly own: string;
-	readonly root: string;
+	readonly own: Commands;
+	readonly root: Commands;
 	/** The command pi-roam-directory lists. */
-	readonly listed: string;
+	readonly listed: Commands;
 	/** Whether the repository holds no other plugin. */
 	readonly isSingle: boolean;
 };
@@ -64,35 +79,22 @@ export type Installing = {
  * How to install an entry: from npm, where the entry's text names a package that the repository itself declares, from
  * its repository on GitHub, or from a folder of it. `null` where the text doesn't make it clear.
  */
-export function installOf({ entry, files, own, root, listed, isSingle }: Installing): string | null {
+export function installOf({ entry, packages, own, root, listed, isSingle }: Installing): string | null {
 	const { repo, path, type } = entry;
 	if (!GITHUB_REPO.test(repo)) return null;
-	const packageAt = (folder: string) => {
-		const { name, private: isPrivate } = parsed(
-			files.texts[folder === "" ? "package.json" : `${folder}/package.json`],
-		);
-		return typeof name === "string" && isPrivate !== true ? name : null;
-	};
-	const declared = [packageAt(path), packageAt("")];
+	const declared = packages.map(({ name, private: isPrivate }) => (isPrivate === true ? null : name));
 	const isUsable = (source: Source) =>
 		"npm" in source ? declared.includes(source.npm) : source.gitHub.toLowerCase() === repo.toLowerCase();
 	const source =
-		[own, root, listed].flatMap((text) => sourcesIn(text, INSTALL, 2)).find(isUsable) ??
-		[own, ...(isSingle ? [root] : [])].flatMap((text) => sourcesIn(text, ADDRESS, 1)).find(isUsable);
+		[own, root, listed].flatMap(({ installed }) => installed).find(isUsable) ??
+		[own, ...(isSingle ? [root] : [])].flatMap(({ addresses }) => addresses).find(isUsable);
 	if (source !== undefined) return "npm" in source ? fromNpm(source.npm) : fromGitHub(repo);
 	if (type !== "plugin") return null;
 	if (path === "") return fromGitHub(repo);
-	return SAFE_PATH.test(path) && [own, root, listed].some((text) => installsFolder(text, path))
+	return SAFE_PATH.test(path) &&
+		[own, root, listed].some(({ folders }) =>
+			folders.some((folder) => folder === path || folder.endsWith(`/${path}`)),
+		)
 		? fromFolder(repo, path)
 		: null;
 }
-
-/** Whether a command installs a folder that ends in `path`. */
-const installsFolder = (text: string, path: string): boolean =>
-	text
-		.split("\n")
-		.flatMap((line) => [...line.matchAll(/\bplugin install\s+(?:--yes\s+)?["']?([^"'`]+)/g)])
-		.some(([, written]) => {
-			const folder = written!.replace(/\s.*$/, "").replace(/\/$/, "");
-			return folder === path || folder.endsWith(`/${path}`);
-		});
