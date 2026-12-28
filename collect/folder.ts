@@ -45,13 +45,23 @@ export const hash = (value: unknown): string =>
 export const chunks = <T>(list: readonly T[], size: number): T[][] =>
 	Array.from({ length: Math.ceil(list.length / size) }, (_, at) => list.slice(at * size, (at + 1) * size));
 
-/** Runs `work` over `list`, at most `limit` at once, the results in the list's order. */
+/**
+ * Runs `work` over `list`, at most `limit` at once, the results in the list's order. Where one throws, no more are
+ * started, and its error comes once those that run have ended.
+ */
 export async function pooled<T, R>(list: readonly T[], limit: number, work: (each: T) => Promise<R>): Promise<R[]> {
 	const results: R[] = new Array(list.length);
 	let next = 0;
+	const errors: unknown[] = [];
 	const worker = async () => {
-		for (let at = next++; at < list.length; at = next++) results[at] = await work(list[at]!);
+		for (let at = next++; at < list.length && errors.length === 0; at = next++)
+			try {
+				results[at] = await work(list[at]!);
+			} catch (error) {
+				errors.push(error);
+			}
 	};
 	await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+	if (errors.length > 0) throw errors[0];
 	return results;
 }

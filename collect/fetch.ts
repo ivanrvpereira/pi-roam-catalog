@@ -100,7 +100,8 @@ export async function fetchRepos(
 }
 
 async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
-	const [tree, ahead] = await Promise.all([gitHub.tree(facts.repo, head), gitHub.ahead(facts)]);
+	const tree = await gitHub.tree(facts.repo, head);
+	const ahead = await gitHub.ahead(facts);
 	const known = new Map(
 		Object.entries(before.texts).flatMap(([path, text]) => {
 			const id = before.blobs[path]?.[0];

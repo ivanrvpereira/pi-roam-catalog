@@ -431,6 +431,52 @@ describe("one repository doesn't stop a run", () => {
 	});
 });
 
+describe("what ends a run in the middle of its work lets go of the folder only when nothing works in it any more", () => {
+	/** Fails the second time; the others take a while longer. */
+	const work = <T>(answer: () => Promise<T>) => {
+		const calls = { started: 0, running: 0 };
+		const call = async (): Promise<T> => {
+			calls.started += 1;
+			if (calls.started === 2) throw new Problem("offline");
+			calls.running += 1;
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			calls.running -= 1;
+			return answer();
+		};
+		return { calls, call };
+	};
+	const many = (more: Partial<Repo> = {}) => Array.from({ length: 20 }, (_, at) => plugin(`ann/plugin-${at}`, more));
+	const endsWith = async (tools: ReturnType<World["tools"]>, calls: { started: number; running: number }) => {
+		let left: number | undefined;
+		const { hold } = tools.repository;
+		const repository = {
+			...tools.repository,
+			hold: ((repo, within) =>
+				hold(repo, within).finally(() => {
+					left = calls.running;
+				})) as typeof hold,
+		};
+		await assert.rejects(update({ ...tools, repository }), (error) => (error as Problem).kind === "offline");
+		assert.equal(left, 0);
+		const { started } = calls;
+		await new Promise((resolve) => setTimeout(resolve, 120));
+		assert.equal(calls.started, started);
+	};
+
+	it("reading repositories", async () => {
+		w = world(...many());
+		const tools = w.tools();
+		const { calls, call } = work(async () => ({ root: "", blobs: {}, folders: {} }));
+		await endsWith({ ...tools, gitHub: { ...tools.gitHub, tree: call } }, calls);
+	});
+
+	it("fetching pictures", async () => {
+		w = world(...many({ files: { "docs/screenshot.png": "a picture" } }));
+		const { calls, call } = work(async () => PNG);
+		await endsWith({ ...w.tools(), fetchPicture: call }, calls);
+	});
+});
+
 describe("pi-roam-directory", () => {
 	const listing = {
 		id: "notes",
