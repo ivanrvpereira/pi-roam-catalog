@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const results = $('results');
 const dialog = $('entry');
 const catalog = window.CATALOG;
+const { byStars, takeTurns, searchIn, words } = window.RANK;
 
 const el = (tag, props = {}, ...children) => {
   const node = document.createElement(tag);
@@ -25,8 +26,6 @@ const date = (iso) => (iso ? day.format(new Date(iso)) : 'unknown');
 
 const UNSORTED = 'Not sorted yet';
 const slug = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-const words = (value) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const splitCamel = (value) => value.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
 
 const entries = catalog ? catalog.entries : [];
 const byId = new Map();
@@ -38,14 +37,13 @@ for (const entry of entries) {
   entry.categoryName = entry.category || UNSORTED;
   entry.slug = slug(entry.categoryName);
   entry.first = entry.images[0];
-  const named = [entry.title, entry.name, entry.says, entry.tags.join(' '), entry.author, entry.repo, entry.categoryName].join(' ');
-  entry.index = ` ${words(named)} ${words(splitCamel(named))} `;
   byId.set(entry.id, entry);
   if (!repos.has(entry.repo)) repos.set(entry.repo, []);
   repos.get(entry.repo).push(entry);
   if (!categories.has(entry.slug)) categories.set(entry.slug, { slug: entry.slug, name: entry.categoryName, total: 0 });
   categories.get(entry.slug).total += 1;
 }
+const search = searchIn(entries);
 const isLast = (category) => (category.name === UNSORTED ? 2 : /^other\b/i.test(category.name) ? 1 : 0);
 const categoryList = [...categories.values()].sort((a, b) => isLast(a) - isLast(b) || b.total - a.total || a.name.localeCompare(b.name));
 const largest = Math.max(1, ...categoryList.map((category) => category.total));
@@ -58,12 +56,15 @@ const inRepo = (repo) => {
 /* The view is the URL hash. */
 
 const FIELDS = ['c', 'repo', 'q', 'shot', 'since', 'sort', 'e'];
+const sortedBy = (compare) => (list) => [...list].sort(compare);
 const SORTS = {
-  stars: (a, b) => b.stars - a.stars || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title),
-  new: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || a.title.localeCompare(b.title),
-  updated: (a, b) => (b.pushedAt || '').localeCompare(a.pushedAt || '') || a.title.localeCompare(b.title),
-  name: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
+  stars: byStars,
+  new: sortedBy((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || a.title.localeCompare(b.title)),
+  updated: sortedBy((a, b) => (b.pushedAt || '').localeCompare(a.pushedAt || '') || a.title.localeCompare(b.title)),
+  name: sortedBy((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })),
 };
+const isSearch = (view) => Boolean(words(view.q));
+const sortOf = (view) => view.sort || (isSearch(view) ? 'best' : 'stars');
 
 function readView() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -179,27 +180,40 @@ function longGrid(list, atOnce) {
   return node;
 }
 
-function onePerRepoFirst(list) {
-  const seen = new Set();
-  const first = list.filter((entry) => !seen.has(entry.repo) && seen.add(entry.repo));
-  return [...first, ...list.filter((entry) => !first.includes(entry))];
-}
-
+/** Fills two rows, in which a picture takes the place of two texts. No repository is there twice while another waits. */
 function preview(list) {
   const units = 2 * Math.max(columns, 2);
-  const pictures = onePerRepoFirst(list.filter((entry) => entry.thumb));
-  const texts = onePerRepoFirst(list.filter((entry) => !entry.thumb));
-  let p = Math.min(pictures.length, texts.length ? Math.max(1, columns - 1) : units / 2);
-  const t = Math.min(texts.length, units - 2 * p);
-  p = Math.min(pictures.length, Math.floor((units - t) / 2));
-  return [...pictures.slice(0, p), ...texts.slice(0, t)];
+  const turns = takeTurns([...list.filter((entry) => entry.thumb), ...list.filter((entry) => !entry.thumb)]);
+  const firsts = turns.slice(0, new Set(list.map((entry) => entry.repo)).size);
+  const pictures = firsts.filter((entry) => entry.thumb);
+  const texts = firsts.filter((entry) => !entry.thumb);
+  if (2 * pictures.length + texts.length >= units) {
+    const wanted = Math.min(pictures.length, Math.max(1, columns - 1));
+    const p = Math.ceil((units - Math.min(texts.length, units - 2 * wanted)) / 2);
+    return [...pictures.slice(0, p), ...texts.slice(0, units - 2 * p)];
+  }
+  let left = units;
+  const some = turns.filter((entry) => {
+    const size = entry.thumb ? 2 : 1;
+    if (size > left) return false;
+    left -= size;
+    return true;
+  });
+  return [...some.filter((entry) => entry.thumb), ...some.filter((entry) => !entry.thumb)];
 }
 
-function matches(entry, terms, since) {
+function passes(entry, since) {
   if (view.shot && !entry.thumb) return false;
   if (view.repo && entry.repo !== view.repo) return false;
-  if (since && !(entry.pushedAt >= since)) return false;
-  return terms.every((term) => entry.index.includes(/^[a-z0-9]+$/.test(term) ? ` ${term}` : term));
+  return !since || entry.pushedAt >= since;
+}
+
+/** Sorts what `search` gave, which is by best match, or by stars without a search. */
+function inOrder(list) {
+  const sort = sortOf(view);
+  if (sort === 'best') return list;
+  const sorted = SORTS[sort](list);
+  return sort === 'stars' && !isSearch(view) && !view.repo ? takeTurns(sorted) : sorted;
 }
 
 function drawRail(counts, total) {
@@ -226,21 +240,26 @@ const clearButton = () => {
   return button;
 };
 
+function offer(sort, can) {
+  const option = [...$('sort').options].find((one) => one.value === sort);
+  option.hidden = !can;
+  option.disabled = !can;
+}
+
 function drawList(atOnce) {
   clearTimeout(filling);
-  const terms = words(view.q).split(' ').filter(Boolean);
   const since = view.since && new Date(Date.parse(catalog.asOf) - view.since * 864e5).toISOString();
-  const found = entries.filter((entry) => matches(entry, terms, since));
-  found.sort(SORTS[view.sort || 'stars']);
+  const found = search(view.q).filter((entry) => passes(entry, since));
   const counts = new Map();
   for (const entry of found) counts.set(entry.slug, (counts.get(entry.slug) || 0) + 1);
   drawRail(counts, found.length);
 
   const grouped = isGrouped(view);
   const filtered = view.q || view.shot || view.since || view.repo;
-  shown = view.c ? found.filter((entry) => entry.slug === view.c) : found;
-  $('sort').options[0].hidden = !(grouped || (!view.c && !view.q && !view.repo));
-  $('sort').value = grouped ? '' : view.sort || 'stars';
+  shown = grouped ? found : inOrder(view.c ? found.filter((entry) => entry.slug === view.c) : found);
+  offer('', !view.c && !view.q && !view.repo);
+  offer('best', isSearch(view));
+  $('sort').value = grouped ? '' : sortOf(view);
   $('since').value = view.since;
   $('shot').checked = Boolean(view.shot);
   if (document.activeElement !== $('q') || words($('q').value) !== words(view.q)) $('q').value = view.q;
@@ -287,7 +306,7 @@ function draw(atOnce = false) {
 let drawnEntry = null;
 
 function neighbours(entry) {
-  const list = isGrouped(view) ? shown.filter((other) => other.slug === entry.slug) : shown;
+  const list = isGrouped(view) ? takeTurns(shown.filter((other) => other.slug === entry.slug)) : shown;
   const at = list.indexOf(entry);
   return at < 0 ? [] : [list[at - 1], list[at + 1]];
 }
@@ -424,8 +443,9 @@ $('tools').addEventListener('submit', (event) => {
 $('shot').addEventListener('change', (event) => go({ shot: event.target.checked ? '1' : '' }, { top: true }));
 $('since').addEventListener('change', (event) => go({ since: event.target.value }, { top: true }));
 $('sort').addEventListener('change', (event) => {
-  const usual = event.target.value === 'stars' && (view.c || view.q || view.repo);
-  go({ sort: usual ? '' : event.target.value }, { top: true });
+  const sort = event.target.value;
+  const isUsual = sort === sortOf({ ...view, sort: '' }) && (view.c || view.q || view.repo);
+  go({ sort: isUsual ? '' : sort }, { top: true });
 });
 $('rail-toggle').addEventListener('click', (event) => {
   const open = event.currentTarget.getAttribute('aria-expanded') === 'true';

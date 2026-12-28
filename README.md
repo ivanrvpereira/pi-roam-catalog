@@ -17,6 +17,10 @@ It is unofficial and not made or approved by Earendil. **Being listed doesn't me
 
 Of a repository, the update reads its public facts, the names of its files, `plugin.json`, `package.json`, READMEs and pictures. It never clones, installs or runs anything from it.
 
+## In which order
+
+A search shows the best match first: the exact title, then words in the title, the tags, the names of author and repository, and the summary. Whole words come before beginnings of words, singular and plural are the same, and stars only break ties. Without a search, entries go by the stars of their repository, and repositories take turns, so none fills a list.
+
 ## Install and set up the plugin
 
 You need Pi Roam 1.10 or newer on macOS or Linux, and these programs on the machine it runs on:
@@ -98,7 +102,7 @@ npm test
 
 The tests use no network. Those of the plugin's page need Chromium: set `CHROMIUM_BIN` to its executable, or they are skipped.
 
-`collect/` is the collection and knows nothing of Pi. `server/` and `web/` are the plugin. `page/` is the public page.
+`collect/` is the collection and knows nothing of Pi. `server/` and `web/` are the plugin. `page/` is the public page; `page/rank.js` decides its order.
 
 ## Licence
 
