@@ -159,7 +159,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		},
 		async gate() {
 			const candidates = readJson<Candidates>(folder.work("candidates.json"), {});
-			const result = await gate(candidates, decided(), readCuration(folder), gitHub, note);
+			const result = await gate(candidates, decided(), readCuration(folder), gitHub, note, signal);
 			write(folder.work("gate.json"), JSON.stringify(result));
 			writeRecords(decisionsFile, result.decisions);
 			return null;
@@ -171,8 +171,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			if (askModel !== null) {
 				const questions = unclear.map(({ question }) => question);
 				const answered = (at: number, related: Related) => {
-					const { question, seen } = unclear[at]!;
-					judged[question.repo] = { related, by: "model", seen };
+					const { question, seen, evidence } = unclear[at]!;
+					judged[question.repo] = { related, by: "model", seen, evidence };
 					writeRecords(decisionsFile, judged);
 					given += 1;
 					count(given);

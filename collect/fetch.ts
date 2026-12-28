@@ -21,16 +21,16 @@ export type RepoFiles = {
 export const NO_FILES: RepoFiles = { head: null, root: "", blobs: {}, folders: {}, texts: {}, facets: [], ahead: 0 };
 const NOT_ITS_OWN =
 	/(^|\/)(node_modules|vendor|dist|build|\.git|test|tests|__tests__|fixtures?|__fixtures__|testdata|third[-_]party)(\/|$)/i;
-const README = /(^|\/)readme(\.(md|markdown|mdx|rst|txt))?$/i;
+export const README = /(^|\/)readme(\.(md|markdown|mdx|rst|txt))?$/i;
 /** What is read of one repository, far more than any that isn't made to take long has. */
 export const TEXT_MAX = 400_000;
 const TEXTS_MAX = 10_000_000;
 export const PLUGINS_MAX = 500;
 const PATH_MAX = 500;
 
-const folderOf = (path: string): string => (path.includes("/") ? posix.dirname(path) : "");
+export const folderOf = (path: string): string => (path.includes("/") ? posix.dirname(path) : "");
 
-const manifestsIn = (paths: readonly string[]): string[] =>
+export const manifestsIn = (paths: readonly string[]): string[] =>
 	paths.filter((path) => posix.basename(path) === "plugin.json" && !NOT_ITS_OWN.test(path));
 
 /** Plugins that are left out because their repository has too many. */
@@ -102,7 +102,8 @@ export async function fetchRepos(
 }
 
 async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
-	const { root, folders, ...tree } = await gitHub.tree(facts.repo, head);
+	const { root, folders, isWhole, ...tree } = await gitHub.tree(facts.repo, head);
+	if (!isWhole) throw new Problem("github", "more files than GitHub lists");
 	const ahead = await gitHub.ahead(facts);
 	const known = new Map(
 		Object.entries(before.texts).flatMap(([path, text]) => {

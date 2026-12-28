@@ -97,6 +97,16 @@ export const repositories: Record<string, Files> = {
 			chord: { plugins: Array.from({ length: 50 }, () => `${"**/*/".repeat(35)}y`) },
 		}),
 	},
+	"a README of mentions, and nothing else that says what it is": {
+		...some,
+		"package.json": "{}",
+		"README.md": filled("pi-roam pi "),
+	},
+	"a README of lines with mentions, and nothing else that says what it is": {
+		...some,
+		"package.json": "{}",
+		"README.md": filled("pi-roam\n\n\n"),
+	},
 	"folders in folders without end": {
 		...inFolders(200, (at) => `p${at}/${"a/".repeat(240)}x`),
 		...Object.fromEntries(Array.from({ length: 200 }, (_, at) => [`p${at}/${"a/".repeat(200)}README.md`, "# Deep"])),

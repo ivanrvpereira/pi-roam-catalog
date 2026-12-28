@@ -114,19 +114,6 @@ export function world(...repos: Repo[]): World {
 				}),
 			);
 		},
-		evidence: async (names) => {
-			made.read.push(...names.map((name) => `evidence ${name}`));
-			return new Map(
-				names.map((name) => {
-					const { files } = found(name)!;
-					const rootFiles = Object.keys(files);
-					return [
-						name,
-						{ rootFiles, pluginJson: files["plugin.json"] ?? "", packageJson: files["package.json"] ?? "" },
-					];
-				}),
-			);
-		},
 		tree: async (name) => {
 			made.read.push(`tree ${name}`);
 			answer(`tree ${name}`);
@@ -134,7 +121,16 @@ export function world(...repos: Repo[]): World {
 			const blobs = Object.fromEntries(
 				Object.entries(files).map(([path, text]) => [path, [id(text), 9000] as const]),
 			);
-			return { root: id(JSON.stringify(files)), blobs, folders: {}, facets: Object.keys(files).filter(isFacet) };
+			const paths = Object.keys(files);
+			const top = [...new Set(paths.map((path) => path.split("/")[0]!))].sort();
+			return {
+				root: headOf({ files } as Repo),
+				blobs,
+				folders: {},
+				facets: paths.filter(isFacet),
+				top,
+				isWhole: true,
+			};
 		},
 		texts: async (name, ids) => {
 			made.read.push(`texts ${name}`);

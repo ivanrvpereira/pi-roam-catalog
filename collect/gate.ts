@@ -1,30 +1,31 @@
 import type { Curation, Removal } from "./curation.ts";
 import { isRepoRemoved } from "./curation.ts";
 import { type Candidates, FIRST_DAY } from "./discover.ts";
-import { hash } from "./folder.ts";
+import { evidenceOf } from "./evidence.ts";
+import { hash, pooled } from "./folder.ts";
 import type { GitHub } from "./github.ts";
-import { type Note, Problem } from "./problem.ts";
+import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
+import { RELATED_VERSION } from "./questions.ts";
 import { secretsIn } from "./secrets.ts";
 import type { Decision, RelatedQuestion, RepoFacts } from "./types.ts";
+
+export type Unclear = Required<Pick<Decision, "seen" | "evidence">> & { readonly question: RelatedQuestion };
 
 export type Gate = {
 	/** Repositories whose files may be fetched: public, young enough and related to Pi Roam. */
 	readonly related: readonly RepoFacts[];
 	readonly decisions: Readonly<Record<string, Decision>>;
 	/** Repositories a model has to judge, with what their decision will be made from. */
-	readonly unclear: readonly { readonly seen: string; readonly question: RelatedQuestion }[];
+	readonly unclear: readonly Unclear[];
 	/** Repositories GitHub gave no whole answer for: nothing is decided about them. */
 	readonly unknown: readonly string[];
 	/** The removals of renamed repositories, by their present names. */
 	readonly renamed: readonly Removal[];
 };
 
-const PLUGIN_SCHEMA = "pi-roam-plugin.schema";
-const PACKAGE = "@earendil-works/pi-roam";
-
 /**
  * Decides from names and dates before any file is asked for. Only a repository that is young enough, and that nothing
- * says anything about yet, has its root listing and manifests looked at.
+ * says anything about yet, has its files looked at. An answer stands until a model gives another one.
  */
 export async function gate(
 	candidates: Candidates,
@@ -32,6 +33,7 @@ export async function gate(
 	curation: Curation,
 	gitHub: GitHub,
 	note: Note,
+	signal?: AbortSignal,
 ): Promise<Gate> {
 	const names = Object.keys(candidates);
 	const answers = await gitHub.facts([...new Set([...names, ...curation.removed.map(({ repo }) => repo)])]);
@@ -74,7 +76,7 @@ export async function gate(
 	const unjudged: { readonly facts: RepoFacts; readonly seen: string; readonly before: Decision | undefined }[] = [];
 	for (const { facts, names, sources } of young.values()) {
 		const { repo } = facts;
-		const seen = hash([facts.description, facts.topics, facts.head]);
+		const seen = hash([RELATED_VERSION, facts.description, facts.topics, facts.head]);
 		const before = decided[repo] ?? names.map((name) => decided[name]).find((decision) => decision !== undefined);
 		const byHand = curation.repos.related[repo];
 		if (byHand === "no") continue;
@@ -84,29 +86,34 @@ export async function gate(
 		else unjudged.push({ facts, seen, before });
 	}
 
-	const evidence = await gitHub.evidence(unjudged.map(({ facts }) => facts.repo));
-	const unclear: { seen: string; question: RelatedQuestion }[] = [];
-	for (const { facts, seen, before } of unjudged) {
-		const found = evidence.get(facts.repo) ?? "unknown";
-		if (typeof found === "string") {
-			leaveOpen(facts.repo, before);
-			continue;
+	const unclear: Unclear[] = [];
+	let unread = 0;
+	await pooled(unjudged, 6, async ({ facts, seen, before }) => {
+		const { repo } = facts;
+		try {
+			const question = await evidenceOf(gitHub, facts);
+			if (question === "clear") {
+				decisions[repo] = { related: "yes", by: "listing", seen: "" };
+				return;
+			}
+			const evidence = hash([RELATED_VERSION, question]);
+			if (before !== undefined) decisions[repo] = before;
+			if (before?.evidence === evidence) decisions[repo] = { ...before, seen };
+			else unclear.push({ seen, evidence, question });
+		} catch (error) {
+			const why = reasonOf(error, signal);
+			leaveOpen(repo, before);
+			unread += 1;
+			if (areTooMany(unread, unjudged.length))
+				throw new Problem("github", `${unread} repositories couldn't be read: ${why}`);
 		}
-		const { rootFiles, pluginJson, packageJson } = found;
-		if (pluginJson.includes(PLUGIN_SCHEMA) || packageJson.includes(`"${PACKAGE}"`)) {
-			decisions[facts.repo] = { related: "yes", by: "listing", seen: "" };
-			continue;
-		}
-		const question = {
-			repo: facts.repo,
-			created: facts.createdAt.slice(0, 10),
-			description: facts.description.slice(0, 300),
-			topics: facts.topics.slice(0, 12),
-			rootFiles: rootFiles.slice(0, 40),
-			pluginJson: pluginJson.slice(0, 400),
-		};
-		unclear.push({ seen, question });
-	}
+	});
+	unclear.sort((a, b) => (a.question.repo < b.question.repo ? -1 : 1));
+	// No search finds everything every time.
+	for (const [repo, decision] of Object.entries(decided))
+		if (decision.related !== "yes" && !names.includes(repo) && !isRepoRemoved(rules, repo))
+			decisions[repo] ??= decision;
+
 	const related = [...young.values()]
 		.map(({ facts }) => facts)
 		.filter(({ repo }) => decisions[repo]?.related === "yes");

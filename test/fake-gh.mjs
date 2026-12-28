@@ -55,11 +55,7 @@ if (tree) {
 			data[alias] = null;
 			errors.push({ type: "NOT_FOUND", path: [alias], message: "Could not resolve to a Repository" });
 		} else if (query.includes("nameWithOwner isPrivate")) data[alias] = factsOf(name);
-		else if (query.includes("HEAD:plugin.json")) {
-			const { files } = found;
-			const entries = Object.keys(files).map((path) => ({ name: path }));
-			data[alias] = { tree: { entries }, plugin: text(files["plugin.json"]), pkg: text(files["package.json"]) };
-		} else {
+		else {
 			const byId = new Map(Object.values(found.files).map((content) => [id(content), content]));
 			const asked = [...query.matchAll(/(f\d+):object\(oid:"(\w+)"\)/g)];
 			data[alias] = Object.fromEntries(asked.map(([, field, oid]) => [field, text(byId.get(oid))]));

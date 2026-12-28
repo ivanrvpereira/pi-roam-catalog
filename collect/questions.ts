@@ -1,5 +1,5 @@
 import { CATEGORIES } from "./categories.ts";
-import { pooled } from "./folder.ts";
+import { hash, pooled } from "./folder.ts";
 import { reasonOf } from "./problem.ts";
 import { secretsIn } from "./secrets.ts";
 import type { Answer, Related, RelatedQuestion, SummaryQuestion } from "./types.ts";
@@ -21,6 +21,7 @@ Answer with one JSON object and nothing else.`;
 
 const SYSTEM: Readonly<Record<Job, string>> = {
 	related: `You decide whether a GitHub repository has to do with Pi Roam, the self-hosted workspace by Earendil in which people work with coding agents: plugins, themes and tools for it, ways to host it, directories and guides about it. Work on the Pi coding agent alone, Raspberry Pi, or other things called Pi or Roam does not count.
+Many programs have files called plugin.json; pluginFiles says where this repository has some. readme holds only the lines of its README around mentions of Pi Roam or Earendil: a mention alone doesn't make it about Pi Roam.
 Say "yes" when the item shows it, "no" when it shows something else, "unsure" when it doesn't say.
 ${DATA_ONLY}
 Shape: {"related":"yes"}`,
@@ -32,6 +33,9 @@ Give the item a category, a summary and tags.
 ${DATA_ONLY}
 Shape: {"category":"Chat & transcript","summary":"…","tags":["…","…"]}`,
 };
+
+/** Changes with the question a model is asked about a repository. */
+export const RELATED_VERSION = hash(SYSTEM.related);
 
 export const promptOf = (job: Job, question: Question): Prompt => ({
 	system: SYSTEM[job],

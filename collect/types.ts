@@ -16,8 +16,14 @@ export type RepoFacts = {
 
 export type Related = "yes" | "no" | "unsure";
 
-/** `seen`: what the decision was made from, so that the same facts are not judged again. */
-export type Decision = { readonly related: Related; readonly by: "listing" | "model"; readonly seen: string };
+export type Decision = {
+	readonly related: Related;
+	readonly by: "listing" | "model";
+	/** The facts it was made for: while they are the same, no file is read again. */
+	readonly seen: string;
+	/** What a model answered to: while it is the same, none is asked again. */
+	readonly evidence?: string;
+};
 
 export type Picture = {
 	readonly source: string;
@@ -77,7 +83,11 @@ export type RelatedQuestion = {
 	readonly description: string;
 	readonly topics: readonly string[];
 	readonly rootFiles: readonly string[];
+	/** Where a `plugin.json` is, the nearest to the top first, and the start of the first. */
+	readonly pluginFiles: readonly string[];
 	readonly pluginJson: string;
+	/** The lines of its README around mentions of Pi Roam. */
+	readonly readme: string;
 };
 
 export type Answer = { readonly category: string; readonly summary: string; readonly tags: readonly string[] };

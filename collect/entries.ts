@@ -4,9 +4,10 @@ import type { DirectoryListing } from "./discover.ts";
 import { hash } from "./folder.ts";
 import { commandsIn, installOf } from "./install.ts";
 import { mayCopyPictures, statedLicence, UNCLEAR } from "./licence.ts";
+import { parsed } from "./plugin-rules.ts";
 import { pictures, sectionsOf, slugs, titleOf, withoutLongLines } from "./readme.ts";
 import { secretsIn } from "./secrets.ts";
-import { type Failed, parsed, type Repo, type Selected } from "./select.ts";
+import type { Failed, Repo, Selected } from "./select.ts";
 import type { Candidate, EntryBase, FoundEntry } from "./types.ts";
 
 const PACKAGE = "@earendil-works/pi-roam";

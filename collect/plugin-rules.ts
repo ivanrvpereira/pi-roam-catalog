@@ -43,6 +43,12 @@ function fieldsIn(text: string): Fields | null {
 	}
 }
 
+/** The fields of a JSON object, none where the text holds no such thing. */
+export const parsed = (text: string | undefined): Fields => fieldsIn(text ?? "") ?? {};
+
+/** Names only Pi Roam's own plugins may have. */
+export const isBuiltIn = (name: string | null): boolean => /^(?:pi|earendil)\./.test(name ?? "");
+
 const isPluginName = (value: unknown): boolean =>
 	typeof value === "string" &&
 	value.length <= NAME_MAX &&

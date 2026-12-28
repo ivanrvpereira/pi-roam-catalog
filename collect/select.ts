@@ -1,7 +1,7 @@
 import type { Curation } from "./curation.ts";
 import { isEntryRemoved } from "./curation.ts";
 import type { RepoFiles } from "./fetch.ts";
-import { type Manifest, pluginsIn } from "./plugin-rules.ts";
+import { isBuiltIn, type Manifest, pluginsIn } from "./plugin-rules.ts";
 import type { Excluded, RepoFacts } from "./types.ts";
 
 export type Repo = { readonly facts: RepoFacts; readonly files: RepoFiles };
@@ -16,18 +16,6 @@ const EXAMPLE =
 	/(^|\/)(examples?|templates?|recipes|samples?|dev|stage|integration|testing|spikes|test-support|test-fixtures|page-tests|host-stub)(\/|$)/;
 
 const BUILT_IN = "copy of one of Pi's built-in plugins";
-const isBuiltIn = (name: string | null): boolean => /^(?:pi|earendil)\./.test(name ?? "");
-
-export const parsed = (text: string | undefined): Readonly<Record<string, unknown>> => {
-	try {
-		const value: unknown = JSON.parse(text ?? "{}");
-		return typeof value === "object" && value !== null && !Array.isArray(value)
-			? (value as Record<string, unknown>)
-			: {};
-	} catch {
-		return {};
-	}
-};
 
 /** What went wrong with one repository; the others go on. */
 export type Failed = (repo: string, error: unknown) => void;

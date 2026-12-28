@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import { PLUGINS_MAX } from "../collect/fetch.ts";
+import type { GitHub } from "../collect/github.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
+import type { RelatedQuestion } from "../collect/types.ts";
 import { MODEL_REQUESTS_MAX, updaterAt } from "../collect/update.ts";
 import { curate, inFolder, manifest, PNG, plugin, type Repo, readCatalog, suite, type World, world } from "./world.ts";
 
@@ -23,6 +25,21 @@ const forget = () => {
 };
 
 describe("which repositories are looked into", () => {
+	/** A repository whose name, description and topics say nothing. */
+	const unclear = (files: Record<string, string>): Repo => ({ repo: "ann/notes", files });
+	/** Tools that note which files' texts were asked for, call by call. */
+	const watched = () => {
+		const textsAsked: string[][] = [];
+		const tools = w.tools();
+		const texts: GitHub["texts"] = async (repo, wanted) => {
+			const answer = await tools.gitHub.texts(repo, wanted);
+			const { files } = w.repos.find((each) => each.repo === repo)!;
+			textsAsked.push(Object.keys(files).filter((path) => [...answer.values()].includes(files[path]!)));
+			return answer;
+		};
+		return { textsAsked, tools: { ...tools, gitHub: { ...tools.gitHub, texts } } };
+	};
+
 	it("asks for no file of a repository made before Pi Roam's first day, also with a manifest", async () => {
 		w = world(
 			plugin("ann/old", { createdAt: "2026-12-12T23:59:59Z" }),
@@ -70,13 +87,101 @@ describe("which repositories are looked into", () => {
 		w = world(notes);
 		await update();
 		assert.deepEqual([ids(), w.asked], [[], ["ann/notes"]]);
-		assert.ok(!w.read.includes("tree ann/notes"));
 		forget();
 		await update();
-		assert.deepEqual(w.asked, []);
+		assert.deepEqual([w.asked, w.read], [[], []]);
 		notes.files["README.md"] = "Notes on Pi Roam";
 		await update();
 		assert.deepEqual(w.asked, ["ann/notes"]);
+	});
+
+	it("doesn't ask again after a push that changes nothing of what the model sees", async () => {
+		const notes = unclear({ "README.md": "# Notes\n\nFor Pi Roam.\n\n\nMore." });
+		w = world(notes);
+		await update();
+		forget();
+		notes.files["README.md"] = "# Notes\n\nFor Pi Roam.\n\n\nAnd more.";
+		await update();
+		assert.deepEqual([w.asked, w.read.length > 0], [[], true]);
+		forget();
+		await update();
+		assert.deepEqual([w.asked, w.read], [[], []]);
+	});
+
+	it("remembers an answer while no search finds the repository, and while no model gives a new one", async () => {
+		const notes = unclear({ "README.md": "Notes" });
+		w = world(notes);
+		await update();
+		forget();
+		w.repos = [];
+		await update();
+		w.repos = [notes];
+		await update();
+		assert.deepEqual(w.asked, []);
+		notes.files["README.md"] = "Notes on Pi Roam";
+		await update(w.tools(null));
+		notes.files["README.md"] = "Notes";
+		await update();
+		assert.deepEqual(w.asked, []);
+	});
+
+	const clear: Record<string, Record<string, string>> = {
+		"a manifest with Pi Roam's schema": {
+			"adapters/pi/plugin.json": manifest("ann.x", { $schema: "https://pi.dev/schemas/pi-roam-plugin.schema.json" }),
+		},
+		"a manifest whose package needs Pi Roam": {
+			"adapters/pi/plugin.json": manifest("ann.x"),
+			"adapters/pi/package.json": '{"devDependencies":{"@earendil-works/pi-roam":"*"}}',
+		},
+	};
+	for (const [what, files] of Object.entries(clear))
+		it(`needs no model for a repository with ${what} in any folder, and none of its READMEs`, async () => {
+			w = world(unclear({ ...files, "adapters/pi/server.ts": "", "README.md": "Notes" }));
+			const { textsAsked, tools } = watched();
+			await update(tools);
+			assert.deepEqual([w.asked, ids()], [["ann.x"], ["ann/notes#adapters/pi"]]);
+			assert.ok(!textsAsked[0]!.includes("README.md"));
+		});
+
+	it("needs one where the only such manifest is a copy of a built-in plugin's", async () => {
+		const $schema = "https://pi.dev/schemas/pi-roam-plugin.schema.json";
+		w = world(unclear({ "plugins/tools/plugin.json": manifest("pi.tools", { $schema }) }));
+		await update();
+		assert.deepEqual(w.asked, ["ann/notes"]);
+	});
+
+	it("shows the model where manifests are, and the README's lines about Pi Roam, short and cut", async () => {
+		const filler = Array.from({ length: 50 }, (_, at) => `Line ${at}.`).join("\n");
+		const long = `${"a ".repeat(3_000)}made for pi-roam${" b".repeat(3_000)}`;
+		w = world(
+			unclear({
+				"adapters/pi/plugin.json": '{"name":"other"}',
+				"node_modules/x/plugin.json": '{"name":"x"}',
+				"README.md": `# Notes\n\n${filler}\n\nIt runs in\nPi Roam\nand elsewhere.\n\n${filler}\n${long}\n`,
+			}),
+		);
+		const questions: RelatedQuestion[] = [];
+		await update(
+			w.tools(async ({ user }) => {
+				questions.push(JSON.parse(user));
+				return '{"related":"unsure"}';
+			}),
+		);
+		const { pluginFiles, pluginJson, readme, rootFiles } = questions[0]!;
+		assert.deepEqual(pluginFiles, ["adapters/pi/plugin.json"]);
+		assert.equal(pluginJson, '{"name":"other"}');
+		assert.deepEqual(rootFiles, ["README.md", "adapters", "node_modules"]);
+		assert.match(readme, /^It runs in\nPi Roam\nand elsewhere\.\n…\nLine 49\.\n.*made for pi-roam.*$/s);
+		assert.ok(readme.length < 1_000);
+	});
+
+	it("judges a repository too large for GitHub to list by the part it lists", async () => {
+		w = world(unclear({ "README.md": "Notes" }));
+		const tools = w.tools();
+		const { tree } = tools.gitHub;
+		const cut = async (repo: string, head: string) => ({ ...(await tree(repo, head)), isWhole: false });
+		const { notes } = await update({ ...tools, gitHub: { ...tools.gitHub, tree: cut } });
+		assert.deepEqual([w.asked, notes], [["ann/notes"], []]);
 	});
 });
 
@@ -451,7 +556,14 @@ describe("what ends a run in the middle of its work lets go of the folder only w
 	it("reading repositories", async () => {
 		w = world(...many());
 		const tools = w.tools();
-		const { calls, call } = work(async () => ({ root: "", blobs: {}, folders: {}, facets: [] }));
+		const { calls, call } = work(async () => ({
+			root: "",
+			blobs: {},
+			folders: {},
+			facets: [],
+			top: [],
+			isWhole: true,
+		}));
 		await endsWith({ ...tools, gitHub: { ...tools.gitHub, tree: call } }, calls);
 	});
 
