@@ -8,23 +8,27 @@ const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, impor
 
 /** What is known of a repository whose README nobody kept. */
 type Partly = Omit<RelatedQuestion, "readme">;
-/**
- * Real repositories of December 2026 that only a model or a person can judge: 60 with a clear answer, and those that
- * wait for a person's.
- */
+/** Real repositories of December 2026 that only a model or a person can judge, by the right answer. */
 type Judging = {
 	readonly yes: readonly RelatedQuestion[];
 	readonly no: readonly Partly[];
-	readonly toLabel: readonly Partly[];
+	/** Those that took a person: kept apart, so that how often a model is right about them can be told on its own. */
+	readonly hard: { readonly evidence: string; readonly yes: readonly Partly[]; readonly no: readonly Partly[] };
 };
 
 describe("the set of repositories to judge", () => {
-	const { yes, no, toLabel } = read<Judging>("judging.json");
-	const all = [...yes, ...no, ...toLabel];
+	const { yes, no, hard } = read<Judging>("judging.json");
+	const all = [...yes, ...no, ...hard.yes, ...hard.no];
 
-	it("has every repository once, and as many related as unrelated ones", () => {
+	it("has every repository once, and as many clear related as unrelated ones", () => {
 		assert.deepEqual([yes.length, no.length], [30, 30]);
+		assert.deepEqual([hard.yes.length, hard.no.length], [15, 16]);
 		assert.equal(new Set(all.map(({ repo }) => repo.toLowerCase())).size, all.length);
+	});
+
+	it("says that the evidence of the hard ones is incomplete, and holds no README lines for them", () => {
+		assert.match(hard.evidence, /^Incomplete/);
+		assert.ok([...hard.yes, ...hard.no].every((question) => !("readme" in question)));
 	});
 
 	it("holds none that was removed", () => {
