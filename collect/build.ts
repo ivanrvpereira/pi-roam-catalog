@@ -8,7 +8,7 @@ import { secretsIn } from "./secrets.ts";
 import type { CatalogEntry, Picture, PicturedEntry, StoredAnswer } from "./types.ts";
 import type { Pictures } from "./webp.ts";
 
-export const PAGE_FILES = ["index.html", "style.css", "app.js", "favicon.svg"];
+export const PAGE_FILES = ["index.html", "style.css", "rank.js", "app.js", "favicon.svg"];
 export const PAGE_DATA = "window.CATALOG = ";
 
 const INVISIBLE = /[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
