@@ -5,7 +5,7 @@ import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
-import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords } from "./folder.ts";
+import { type Folder, folderAt, hash, inTurns, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
@@ -257,7 +257,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const { kept, open } = answersFor(listed, before);
 			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
 			if (open.length > 0 && askModel !== null) {
-				const asking = inTurns(open, ({ id }) => kept[id] === undefined);
+				// In every turn, entries that wait for their first description come before those that only change.
+				const waitingFirst = open.toSorted(
+					(a, b) => Number(kept[a.id] !== undefined) - Number(kept[b.id] !== undefined),
+				);
+				const asking = inTurns(waitingFirst, ({ repo }) => repo);
 				const questions = asking.map(({ question }) => question);
 				let given = 0;
 				const answered = (at: number, answer: Answer) => {
@@ -380,22 +384,6 @@ export function answersFor(
 		if (answer?.textHash !== entry.textHash) open.push(entry);
 	}
 	return { kept, open };
-}
-
-/**
- * One entry of each repository, then a second of each, and so on, so that none with many entries uses up the requests.
- * In every turn, entries that wait for their first description come before those that only change.
- */
-function inTurns(entries: readonly PicturedEntry[], isWaiting: (entry: PicturedEntry) => boolean): PicturedEntry[] {
-	const turns = new Map<string, number>();
-	return [...entries.filter(isWaiting), ...entries.filter((entry) => !isWaiting(entry))]
-		.map((entry) => {
-			const turn = turns.get(entry.repo) ?? 0;
-			turns.set(entry.repo, turn + 1);
-			return { entry, turn };
-		})
-		.sort((a, b) => a.turn - b.turn)
-		.map(({ entry }) => entry);
 }
 
 /** Stars and dates change every day: an entry counts as changed when what it says does. */

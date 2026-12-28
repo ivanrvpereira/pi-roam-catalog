@@ -291,6 +291,19 @@ describe("the next run", () => {
 		assert.ok(judged < MODEL_REQUESTS_MAX && w.asked.length > 0);
 	});
 
+	it("judges repositories nobody judged before first, and takes turns between their owners", async () => {
+		const notes = (repo: string, text = repo): Repo => ({ repo, files: { "README.md": `Notes: ${text}` } });
+		w = world(notes("ann/a-known"));
+		await update();
+		forget();
+		w.repos = [
+			notes("ann/a-known", "changed, for Pi Roam"),
+			...["ann/b", "ann/c", "ann/d", "ben/x", "cy/y", "cy/z"].map((repo) => notes(repo)),
+		];
+		await update();
+		assert.deepEqual(w.asked, ["ann/b", "ben/x", "cy/y", "ann/c", "cy/z", "ann/d", "ann/a-known"]);
+	});
+
 	it("says first that the model failed, whatever else isn't complete", async () => {
 		const picture = { files: { "docs/screenshot.png": "a picture" } };
 		w = world(...Array.from({ length: 10 }, (_, at) => plugin(`ann/new-${at}`, picture)));

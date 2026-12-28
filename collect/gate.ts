@@ -2,7 +2,7 @@ import type { Curation, Removal } from "./curation.ts";
 import { isRepoRemoved } from "./curation.ts";
 import { type Candidates, FIRST_DAY } from "./discover.ts";
 import { evidenceOf } from "./evidence.ts";
-import { hash, pooled } from "./folder.ts";
+import { hash, inTurns, pooled } from "./folder.ts";
 import type { GitHub, Unanswered } from "./github.ts";
 import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
 import { RELATED_VERSION } from "./questions.ts";
@@ -15,7 +15,7 @@ export type Gate = {
 	/** Repositories whose files may be fetched: public, young enough and related to Pi Roam. */
 	readonly related: readonly RepoFacts[];
 	readonly decisions: Readonly<Record<string, Decision>>;
-	/** Repositories a model has to judge, with what their decision will be made from. */
+	/** Repositories a model has to judge, in the order to ask in, with what their decision will be made from. */
 	readonly unclear: readonly Unclear[];
 	/** Repositories GitHub gave no whole answer for: nothing is decided about them. */
 	readonly unknown: readonly string[];
@@ -130,6 +130,15 @@ export async function gate(
 		}
 	});
 	unclear.sort((a, b) => (a.question.repo < b.question.repo ? -1 : 1));
+	const isJudged = ({ question }: Unclear) => decisions[question.repo] !== undefined;
+	const ownerOf = ({ question }: Unclear) => question.repo.split("/")[0]!;
+	const asking = [
+		...inTurns(
+			unclear.filter((each) => !isJudged(each)),
+			ownerOf,
+		),
+		...inTurns(unclear.filter(isJudged), ownerOf),
+	];
 	// No search finds everything every time.
 	for (const [repo, decision] of Object.entries(decided))
 		if (decision.related !== "yes" && !names.includes(repo) && !isRepoRemoved(rules, repo))
@@ -144,5 +153,5 @@ export async function gate(
 			? [[name.toLowerCase(), facts.repo]]
 			: [];
 	});
-	return { related, decisions, unclear, unknown, renamed, names: Object.fromEntries(renames) };
+	return { related, decisions, unclear: asking, unknown, renamed, names: Object.fromEntries(renames) };
 }
