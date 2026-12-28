@@ -22,6 +22,15 @@ export const NOT_LOADED = {
 	facets: "no code Pi Roam runs: no server, worker or web file",
 } as const;
 
+/**
+ * The version goes up when the rules for what is listed change on purpose. What they then leave out for one of these
+ * reasons isn't taken for lost in the first run by them: a person has looked at what falls away.
+ */
+export const RULES = {
+	version: 2,
+	lookedAt: [NOT_LOADED.manifest, NOT_LOADED.unlisted, NOT_LOADED.part],
+} as const;
+
 const MANIFEST_MAX_BYTES = 16_384;
 const NAME_MAX = 128;
 const TEXTS = { version: 256, title: 200, description: 600 } as const;

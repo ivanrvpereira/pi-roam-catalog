@@ -14,7 +14,7 @@ const USAGE = `Usage: node collect/cli.ts <command> --repo <owner/name> [--folde
   Stages: ${STAGES.join(", ")}
 
 Without Pi there is no model: judge and describe leave what needs one for later.
-check --allow-drop accepts that more than 10% of the entries are gone.`;
+check --allow-drop accepts that many entries are gone.`;
 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,

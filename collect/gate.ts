@@ -21,6 +21,8 @@ export type Gate = {
 	readonly unknown: readonly string[];
 	/** The removals of renamed repositories, by their present names. */
 	readonly renamed: readonly Removal[];
+	/** The present names of repositories that had another one, by that in lower case. */
+	readonly names: Readonly<Record<string, string>>;
 };
 
 /**
@@ -117,5 +119,11 @@ export async function gate(
 	const related = [...young.values()]
 		.map(({ facts }) => facts)
 		.filter(({ repo }) => decisions[repo]?.related === "yes");
-	return { related, decisions, unclear, unknown, renamed };
+	const present = names.flatMap((name): [string, string][] => {
+		const facts = answers.get(name);
+		return typeof facts === "object" && facts.repo.toLowerCase() !== name.toLowerCase()
+			? [[name.toLowerCase(), facts.repo]]
+			: [];
+	});
+	return { related, decisions, unclear, unknown, renamed, names: Object.fromEntries(present) };
 }

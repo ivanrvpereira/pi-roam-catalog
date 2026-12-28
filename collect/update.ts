@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { build } from "./build.ts";
-import { check, type Failure } from "./check.ts";
+import { check, type Failure, type Published } from "./check.ts";
 import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
@@ -9,6 +9,7 @@ import { type Folder, folderAt, hash, readJson, write, writeList, writeRecords }
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
+import { RULES } from "./plugin-rules.ts";
 import { type Note, Problem, reasonOf } from "./problem.ts";
 import { type Repository, repositoryAt } from "./publish.ts";
 import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
@@ -152,9 +153,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const byHand = Object.entries(readCuration(folder).repos.related).flatMap(([repo, is]) =>
 				is === "yes" ? [repo] : [],
 			);
+			// What a run after a failed one knows only by its new name is on the page by the old one.
+			const shown = ((await repository.published())?.entries ?? []).map(({ repo }) => repo);
 			const today = tools.now().toISOString().slice(0, 10);
 			const { fetchJson } = tools;
-			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand], today, note, signal });
+			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand, ...shown], today, note, signal });
 			return null;
 		},
 		async gate() {
@@ -283,8 +286,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			return null;
 		},
 		async check(_repo, _count, allowDrop) {
-			const before = (await repository.published()) ?? [];
-			const failures = check(folder, { published: before.map(({ id }) => id), curation: rules(), allowDrop });
+			const published = (await repository.published()) ?? NOTHING_PUBLISHED;
+			const failures = check(folder, { published, names: gated().names, curation: rules(), allowDrop });
 			const now = readJson<CatalogEntry[]>(folder.site("data", "catalog.json"), []);
 			const described = answers();
 			const waiting = entries().flatMap(({ id }) => (described[id] === undefined ? [id] : []));
@@ -292,7 +295,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const notes = state().notes.toSorted(
 				(a, b) => Number(b.kind === MODEL_FAILED) - Number(a.kind === MODEL_FAILED),
 			);
-			return { ...changes(before, now), waiting, failures, notes };
+			return { ...changes(published.entries, now), waiting, failures, notes };
 		},
 	};
 
@@ -353,7 +356,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	};
 }
 
-const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], unknown: [], renamed: [] };
+const NOTHING_PUBLISHED: Published = { entries: [], rules: RULES.version };
+const NOTHING_GATED: Gate = { related: [], decisions: {}, unclear: [], unknown: [], renamed: [], names: {} };
 
 /**
  * The answers that still have an entry, and the entries whose own text no answer was made from. An entry that moved

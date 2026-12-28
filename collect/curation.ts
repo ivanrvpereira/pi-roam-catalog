@@ -56,6 +56,16 @@ const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
 export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
 	removed.some((each) => each.path === undefined && same(each.repo, repo));
 
+/** Whether a person decided that this entry stays out. */
+export const isLeftOutByHand = (
+	curation: Curation,
+	entry: Pick<EntryBase, "repo" | "path" | "type" | "name">,
+): boolean =>
+	isEntryRemoved(curation, entry) ||
+	curation.repos.related[entry.repo] === "no" ||
+	curation.repos.notListed[entry.repo] !== undefined ||
+	(entry.type === "plugin" && curation.plugins.examples.includes(entry.name));
+
 /**
  * Whether a removal keeps this entry out. Where a plugin of a repository was removed, the repository itself isn't listed
  * in its place.
