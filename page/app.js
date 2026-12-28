@@ -386,8 +386,8 @@ function drawInfo(entry) {
   if (entry.version) fact('Version', entry.version);
   if (entry.piVersion) fact('Needs Pi', entry.piVersion);
   parts.push(facts);
-  const report = new URLSearchParams({ title: `Entry: ${entry.id}` });
-  parts.push(el('p', { className: 'report' }, 'Wrong, or yours and unwanted? ', outside(`${ISSUES}?${report}`, {}, 'Open an issue'), '.'));
+  const form = (kind, template, says) => outside(`${ISSUES}?${new URLSearchParams({ template, title: `${kind}: ${entry.title}`, entry: entry.id })}`, {}, says);
+  parts.push(el('p', { className: 'report' }, 'Wrong, or yours and unwanted? ', form('Correction', '2-correct-an-entry.yml', 'Correct it'), ' or ', form('Removal', '3-remove-an-entry.yml', 'have it removed'), '.'));
   $('info').replaceChildren(...parts);
   $('info').scrollTop = 0;
 }

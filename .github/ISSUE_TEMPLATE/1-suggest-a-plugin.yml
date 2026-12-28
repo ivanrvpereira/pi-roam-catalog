@@ -1,0 +1,30 @@
+name: Suggest a plugin
+description: A public Pi Roam plugin or theme that the catalogue doesn't show
+title: "Plugin: "
+labels: ["plugin suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most plugins are found without a suggestion, but a new one can take days to appear. Search the [catalogue](https://ivanrvpereira.github.io/pi-roam-catalog/) first.
+
+        Listed are public repositories created on or after 13 December 2026. A listing is no review of the plugin.
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: On GitHub, as owner/name
+      placeholder: octocat/pi-roam-hello
+    validations:
+      required: true
+  - type: input
+    id: folder
+    attributes:
+      label: Folder
+      description: Only if the plugin isn't at the top of the repository
+      placeholder: plugins/hello
+  - type: textarea
+    id: note
+    attributes:
+      label: Anything else
+      description: For example, that it is a fork that became a project of its own

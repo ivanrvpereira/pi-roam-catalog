@@ -58,6 +58,8 @@ h1 a { text-decoration: none; }
 #about { margin: -10px 0 20px; color: var(--soft); font-size: 13.5px; }
 #about summary { color: var(--accent); cursor: pointer; }
 #about p { margin-top: 8px; }
+#suggest { margin: -14px 0 20px; font-size: 13.5px; }
+#suggest a { color: var(--accent); }
 #rail-toggle { display: none; }
 #rail a {
   position: relative;
@@ -246,6 +248,7 @@ dialog.text .body { display: block; overflow-y: auto; }
   .side { position: static; height: auto; padding: 20px var(--edge) 0; border: 0; }
   #facts { margin-bottom: 14px; }
   #about { margin: -6px 0 14px; }
+  #suggest { margin: -8px 0 14px; }
   #rail-toggle {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
     width: 100%; min-height: 44px; padding: 8px 12px; text-align: left;

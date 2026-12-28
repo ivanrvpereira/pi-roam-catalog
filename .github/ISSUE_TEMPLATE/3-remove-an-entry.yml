@@ -1,0 +1,21 @@
+name: Remove an entry
+description: Your own project that you don't want listed, or one that is harmful
+title: "Removal: "
+labels: ["removal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The author of a project needs no reason. Please write from the GitHub account that owns the repository, or say how you belong to it.
+  - type: input
+    id: entry
+    attributes:
+      label: Entry
+      description: The repository as owner/name, with the folder if only one of its plugins should go
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Needed only if the project isn't yours

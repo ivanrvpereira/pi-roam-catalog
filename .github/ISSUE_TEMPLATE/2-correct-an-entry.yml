@@ -1,0 +1,19 @@
+name: Correct an entry
+description: A wrong category, summary, tag, picture or install command
+title: "Correction: "
+labels: ["correction"]
+body:
+  - type: input
+    id: entry
+    attributes:
+      label: Entry
+      description: Its title, or its repository as owner/name
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and what is right?
+      description: Categories, summaries and tags are written by an AI model from the project's own text. If that text is unclear, changing it there helps too.
+    validations:
+      required: true
