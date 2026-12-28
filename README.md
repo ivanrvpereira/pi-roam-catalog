@@ -13,7 +13,7 @@ It is unofficial and not made or approved by Earendil. **Being listed doesn't me
 - Public GitHub repositories created on or after 13 December 2026 that have to do with Pi Roam. Older ones stay out, also when they hold a plugin.
 - Copies, unchanged forks, templates and test plugins stay out. `data/excluded.json` on the `gh-pages` branch says which and why.
 - A picture is copied into the page only where every licence the project states allows it. Otherwise the page shows it from its address on GitHub and keeps nothing.
-- An install command is never copied from a README. It is made anew from the entry's own repository, or from an npm package that the repository itself declares and its text names. Where neither is clear, there is none. A version that a README asks for is left off.
+- An install command is never copied from a README. It is made anew from the entry's own repository, or from an npm package that the repository itself declares and its text names. Where neither is clear, there is none. It keeps the branch, tag or version that the entry's own README names first, or that all texts agree on; never a commit.
 
 Of a repository, the update reads its public facts, the names of its files, `plugin.json`, `package.json`, READMEs and pictures. It never clones, installs or runs anything from it.
 

@@ -57,6 +57,13 @@ describe("the check refuses a page", () => {
 			"pi-roam plugin install git:github.com/ann/plugin-0 && id",
 			"pi-roam plugin install git:github.com/eve/other",
 			"pi-roam plugin install npm:one two",
+			"pi-roam plugin install npm:one@a/b",
+			"pi-roam plugin install npm:one@1.0.0@2.0.0",
+			"pi-roam plugin install git:github.com/ann/plugin-0@<ref>",
+			"pi-roam plugin install git:github.com/ann/plugin-0@v1;id",
+			"pi-roam plugin install git:github.com/ann/plugin-0@0123456789abcdef",
+			"pi-roam plugin install git:github.com/ann/plugin-0@v1\nid",
+			"pi-roam plugin install git:github.com/eve/other@v1",
 			"git clone https://github.com/ann/plugin-0\ncd plugin-0\npi-roam plugin install ./a/../../b",
 		]) {
 			rewrite((entries) => Object.assign(entries[0]!, { install }));
