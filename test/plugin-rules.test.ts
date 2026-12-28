@@ -86,6 +86,11 @@ describe("a repository's package.json says which folders are plugins", () => {
 			assert.equal(Object.keys(outcome.reasons).length, 4 - listed.length);
 		});
 
+	it("where an exception that ends in a slash excepts nothing", async () => {
+		const outcome = await outcomeOf(suite("ann/tools", { ...folders, ...listing("plugins/*", "!plugins/two/") }));
+		assert.deepEqual(outcome.listed, ["plugins/one", "plugins/two"]);
+	});
+
 	it("and where it says nothing, or in a way only Pi Roam can read, every folder counts", async () => {
 		for (const said of [{}, listing("{plugins,evals}/*")]) {
 			assert.equal((await outcomeOf(suite("ann/tools", { ...folders, ...said }))).listed.length, 4);
@@ -141,20 +146,61 @@ describe("a plugin has code that Pi Roam runs", () => {
 		"one/plugin.json": manifest("ann.one"),
 		...Object.fromEntries(files.map((file) => [file, ""])),
 	});
-	it("in a server, worker or web file at its top or in src", async () => {
-		for (const file of ["one/server.ts", "one/web.tsx", "one/worker.mjs", "one/src/web.js"]) {
-			assert.deepEqual((await outcomeOf(suite("ann/tools", only(file)))).listed, ["one"], file);
+	/** Every name Pi Roam 1.12.0 (`KINDS`) and Chord (`FACET_EXTENSIONS`) take. */
+	const kinds = ["server", "worker", "web"];
+	const extensions = ["ts", "tsx", "js", "mjs"];
+	const names = kinds.flatMap((kind) => extensions.map((extension) => `${kind}.${extension}`));
+	for (const name of names)
+		it(`in ${name}, at the top of a repository, of a folder, or in src of either`, async () => {
+			for (const folder of ["", "one"])
+				for (const file of [name, `src/${name}`]) {
+					const path = (inside: string) => (folder === "" ? inside : `${folder}/${inside}`);
+					const files = { [path("plugin.json")]: manifest("ann.one"), [path(file)]: "" };
+					assert.deepEqual((await outcomeOf(suite("ann/tools", files))).listed, [folder], path(file));
+					w.close();
+				}
+		});
+
+	it("in any of these at the top of a folder that the repository lists, not in its src", async () => {
+		for (const name of names) {
+			const listed = { ...only(`one/${name}`), ...listing("one") };
+			assert.deepEqual((await outcomeOf(suite("ann/tools", listed))).listed, ["one"], name);
+			w.close();
+			const files = { ...only(`one/src/${name}`), ...listing("one") };
+			assert.equal((await outcomeOf(suite("ann/tools", files))).reasons.one, NO_CODE, name);
 			w.close();
 		}
 	});
 
 	it("and is left out without", async () => {
-		for (const file of ["one/index.ts", "one/server.py", "one/lib/server.ts", "server.ts"]) {
+		for (const file of [
+			"one/index.ts",
+			"one/plugin.ts",
+			"one/tui.ts",
+			"one/server.py",
+			"one/server.mts",
+			"one/web.jsx",
+			"one/worker.cjs",
+			"one/contract.web.ts",
+			"one/Server.ts",
+			"one/server.ts/index.ts",
+			"one/lib/server.ts",
+			"one/src/lib/server.ts",
+			"server.ts",
+		]) {
 			assert.deepEqual((await outcomeOf(suite("ann/tools", only(file)))).reasons.one, NO_CODE, file);
 			w.close();
 		}
-		const files = { ...only("one/src/web.js"), ...listing("one") };
-		assert.equal((await outcomeOf(suite("ann/tools", files))).reasons.one, NO_CODE);
+	});
+
+	it("each kind once: Pi Roam refuses two files of one kind, but not one at the top beside one in src", async () => {
+		const twice = await outcomeOf(suite("ann/tools", only("one/server.ts", "one/server.js", "one/web.tsx")));
+		assert.equal(twice.reasons.one, "two server, worker or web files of one kind");
+		w.close();
+		const apart = await outcomeOf(
+			suite("ann/tools", only("one/server.ts", "one/src/server.js", "one/src/server.ts")),
+		);
+		assert.deepEqual(apart.listed, ["one"]);
 	});
 
 	it("which is looked for again in a repository read before that was noted", async () => {

@@ -61,6 +61,17 @@ describe("the check refuses a page", () => {
 			{ kind: "too many entries gone", about: "3 of 10: ben/p0#, ben/p1#, ben/p2#" },
 		]);
 	});
+	it("whose plugins came back as projects because their code wasn't found, and says so", async () => {
+		const published = { entries: readable(), rules: RULES.version - 1 };
+		for (const { files } of w.repos.slice(0, 6)) delete files["server.ts"];
+		await updaterAt(w.folder.root, w.tools()).update("someone/catalogue");
+		assert.equal(readable().filter(({ type }) => type === "project").length, 6);
+		const lost = `6 with "${NOT_LOADED.facets}": ${Array.from({ length: 6 }, (_, at) => `ann/plugin-${at}#`).join(", ")}`;
+		assert.deepEqual(failures([], { published }), [
+			{ kind: "too many entries gone", about: `6 of 10, ${lost}` },
+			{ kind: "too much of a category gone", about: `Fun & games, 6 of 10, ${lost}` },
+		]);
+	});
 	it("that lost more than half of a category that had ten entries or more", () => {
 		rewrite((all) => all.push(...entries(100, { category: "Other" })));
 		const themes = (count: number) => entries(count, { repo: "cy/themes", category: "Themes & look" });

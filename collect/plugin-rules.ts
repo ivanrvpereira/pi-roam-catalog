@@ -20,6 +20,7 @@ export const NOT_LOADED = {
 	part: "part of another plugin",
 	folder: "in a folder whose name Pi Roam doesn't take",
 	facets: "no code Pi Roam runs: no server, worker or web file",
+	twice: "two server, worker or web files of one kind",
 } as const;
 
 /**
@@ -148,7 +149,8 @@ function listingOf({ texts }: RepoFiles): Listing {
 	if (listed === undefined) return "none";
 	if (!Array.isArray(listed) || !listed.every((each) => typeof each === "string")) return "unreadable";
 	const named = foldersNamed(listed.filter((each) => !each.startsWith("!")));
-	const left = foldersNamed(listed.filter((each) => each.startsWith("!")).map((each) => each.slice(1)));
+	// Chord compares an exception as it is written, and no folder's path ends in a slash.
+	const left = foldersNamed(listed.filter((each) => /^!.*[^/]$/s.test(each)).map((each) => each.slice(1)));
 	return named === null || left === null ? "none" : (path) => named(path) && !left(path);
 }
 
@@ -159,18 +161,22 @@ function listingOf({ texts }: RepoFiles): Listing {
  */
 export function pluginsIn(files: RepoFiles): { readonly plugins: PluginFolder[]; readonly refused: Refused[] } {
 	const listing = listingOf(files);
-	const facets = files.facets && new Set(files.facets.map((path) => posix.dirname(path)));
-	const hasCode = (path: string): boolean =>
-		facets === undefined ||
-		facets.has(path || ".") ||
-		(typeof listing !== "function" && facets.has(path === "" ? "src" : `${path}/src`));
+	const facets = files.facets && Map.groupBy(files.facets, (path) => posix.dirname(path));
+	const reasonAgainstCode = (path: string): string | null => {
+		if (facets === undefined) return null;
+		const inSource = typeof listing === "function" ? undefined : facets.get(posix.join(path, "src"));
+		const found = facets.get(path || ".") ?? inSource;
+		if (found === undefined) return NOT_LOADED.facets;
+		const kinds = new Set(found.map((file) => posix.basename(file).split(".")[0]));
+		return kinds.size < found.length ? NOT_LOADED.twice : null;
+	};
 	const reasonAgainst = (path: string, text: string, fields: Fields | null): string | null => {
 		const problem = problemIn(text, fields);
 		if (problem !== null) return `${NOT_LOADED.manifest} (${problem})`;
 		if (listing === "unreadable") return NOT_LOADED.listing;
 		if (typeof listing === "function" && !listing(path)) return NOT_LOADED.unlisted;
 		if (typeof listing === "function" && !FOLDER.test(path)) return NOT_LOADED.folder;
-		return hasCode(path) ? null : NOT_LOADED.facets;
+		return reasonAgainstCode(path);
 	};
 
 	const plugins: PluginFolder[] = [];

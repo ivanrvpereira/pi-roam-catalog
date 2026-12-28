@@ -67,12 +67,12 @@ export function check(folder: Folder, { published, names, curation, allowDrop = 
 		const excluded = readJson<Excluded[]>(folder.site("data", "excluded.json"), []);
 		const lost = lostFrom(published, entries, { names, curation, excluded });
 		if (lost.length > published.entries.length * LOST_MAX)
-			fail("too many entries gone", `${lost.length} of ${published.entries.length}: ${named(lost)}`);
-		const lostOf = Map.groupBy(lost, ({ category }) => category);
+			fail("too many entries gone", lossOf(lost, published.entries.length));
+		const lostOf = Map.groupBy(lost, ({ entry }) => entry.category);
 		for (const [category, before] of Map.groupBy(published.entries, (entry) => entry.category)) {
 			const gone = lostOf.get(category) ?? [];
 			if (before.length >= CATEGORY_SIZE && gone.length > before.length / 2)
-				fail("too much of a category gone", `${category}, ${gone.length} of ${before.length}: ${named(gone)}`);
+				fail("too much of a category gone", `${category}, ${lossOf(gone, before.length)}`);
 		}
 	}
 
@@ -105,42 +105,51 @@ export function check(folder: Folder, { published, names, curation, allowDrop = 
 	return failures;
 }
 
-const named = (entries: readonly CatalogEntry[]): string => {
-	const more = entries.length > LOST_NAMED ? ` and ${entries.length - LOST_NAMED} more` : "";
-	return `${entries
-		.slice(0, LOST_NAMED)
-		.map(({ id }) => id)
-		.join(", ")}${more}`;
+type Lost = {
+	readonly entry: CatalogEntry;
+	/** Why the rules leave it out, where they do. */
+	readonly reason?: string;
 };
+
+/** How many are gone, for which reasons, and which. */
+function lossOf(lost: readonly Lost[], before: number): string {
+	const reasons = [...Map.groupBy(lost, ({ reason }) => reason)]
+		.flatMap(([reason, { length }]) => (reason === undefined ? [] : [{ reason, length }]))
+		.sort((a, b) => b.length - a.length)
+		.map(({ reason, length }) => `, ${length} with "${reason}"`);
+	const names = lost.slice(0, LOST_NAMED).map(({ entry }) => entry.id);
+	const more = lost.length > LOST_NAMED ? ` and ${lost.length - LOST_NAMED} more` : "";
+	return `${lost.length} of ${before}${reasons.join("")}: ${names.join(", ")}${more}`;
+}
 
 /**
  * The published entries that are gone without anyone having wanted it. A plugin is known by its folder or its name in
- * its repository, a project by its repository, and a repository also by the name it has now.
+ * its repository, a project by its repository, and a repository also by the name it has now. A repository listed as a
+ * project doesn't stand for a plugin it had.
  */
 function lostFrom(
 	{ entries, rules }: Published,
 	now: readonly Partial<CatalogEntry>[],
 	{ names, curation, excluded }: Pick<Expected, "names" | "curation"> & { readonly excluded: readonly Excluded[] },
-): CatalogEntry[] {
+): Lost[] {
 	const keysOf = (repo: string, { path, name, type }: Partial<CatalogEntry>): string[] =>
 		type === "project" ? [repo] : [`${repo}#${path}`, `${repo}@${name}`];
 	const there = new Set(
 		now.flatMap((entry) => {
 			const repo = String(entry.repo).toLowerCase();
-			return [repo, ...keysOf(repo, { ...entry, type: "plugin" })];
+			return [repo, ...keysOf(repo, entry)];
 		}),
 	);
-	const byNewRules = new Set(
-		rules >= RULES.version
-			? []
-			: excluded
-					.filter(({ reason }) => RULES.lookedAt.some((each) => reason.startsWith(each)))
-					.map(({ repo, path }) => `${repo.toLowerCase()}#${path}`),
-	);
-	return entries.filter((entry) => {
+	const reasons = new Map(excluded.map(({ repo, path, reason }) => [`${repo.toLowerCase()}#${path}`, reason]));
+	const isByNewRules = (reason: string | undefined) =>
+		rules < RULES.version && RULES.lookedAt.some((each) => reason?.startsWith(each));
+	return entries.flatMap((entry): Lost[] => {
 		const repo = names[entry.repo.toLowerCase()] ?? entry.repo;
-		if (isLeftOutByHand(curation, entry) || isLeftOutByHand(curation, { ...entry, repo })) return false;
-		return !keysOf(repo.toLowerCase(), entry).some((key) => there.has(key) || byNewRules.has(key));
+		if (isLeftOutByHand(curation, entry) || isLeftOutByHand(curation, { ...entry, repo })) return [];
+		const keys = keysOf(repo.toLowerCase(), entry);
+		const reason = keys.map((key) => reasons.get(key)).find((each) => each !== undefined);
+		if (keys.some((key) => there.has(key)) || isByNewRules(reason)) return [];
+		return [{ entry, ...(reason === undefined ? {} : { reason }) }];
 	});
 }
 
