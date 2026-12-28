@@ -156,7 +156,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		},
 		async gate() {
 			const candidates = readJson<Candidates>(folder.work("candidates.json"), {});
-			const result = await gate(candidates, decided(), readCuration(folder), gitHub);
+			const result = await gate(candidates, decided(), readCuration(folder), gitHub, note);
 			write(folder.work("gate.json"), JSON.stringify(result));
 			writeRecords(decisionsFile, result.decisions);
 			return null;

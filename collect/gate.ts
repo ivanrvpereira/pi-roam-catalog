@@ -3,7 +3,8 @@ import { isRepoRemoved } from "./curation.ts";
 import { type Candidates, FIRST_DAY } from "./discover.ts";
 import { hash } from "./folder.ts";
 import type { GitHub } from "./github.ts";
-import { Problem } from "./problem.ts";
+import { type Note, Problem } from "./problem.ts";
+import { secretsIn } from "./secrets.ts";
 import type { Decision, RelatedQuestion, RepoFacts } from "./types.ts";
 
 export type Gate = {
@@ -30,6 +31,7 @@ export async function gate(
 	decided: Readonly<Record<string, Decision>>,
 	curation: Curation,
 	gitHub: GitHub,
+	note: Note,
 ): Promise<Gate> {
 	const names = Object.keys(candidates);
 	const answers = await gitHub.facts([...new Set([...names, ...curation.removed.map(({ repo }) => repo)])]);
@@ -56,6 +58,12 @@ export async function gate(
 		if (isRepoRemoved(rules, name)) continue;
 		if (facts === "unknown") leaveOpen(name, decided[name]);
 		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && facts.createdAt >= FIRST_DAY) {
+			// What was found under a harmless name may have been renamed since.
+			const secrets = secretsIn(facts.repo);
+			if (secrets.length > 0) {
+				note("repository left out", `${name}: possible secret (${secrets.join(", ")}) in its present name`);
+				continue;
+			}
 			const known = young.get(facts.repo) ?? { facts, names: [], sources: new Set() };
 			young.set(facts.repo, known);
 			known.names.push(name);

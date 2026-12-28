@@ -314,6 +314,19 @@ describe("one repository doesn't stop a run", () => {
 		assert.doesNotMatch(JSON.stringify(result), new RegExp(token));
 	});
 
+	it("renamed to something that looks like a secret: it is left out, with a note that names it as before", async () => {
+		w = world(...Array.from({ length: 10 }, (_, at) => plugin(`ann/kept-${at}`)), plugin("eve/odd"));
+		await update();
+		w.repos[10] = plugin(`eve/${token}`, { before: "eve/odd" });
+		const result = await update();
+		assert.deepEqual([result.failures, ids().length], [[], 10]);
+		assert.match(
+			result.notes.map(({ kind, about }) => `${kind}: ${about}`).join("\n"),
+			/left out: eve\/odd: possible secret/,
+		);
+		assert.doesNotMatch(JSON.stringify(result), new RegExp(token));
+	});
+
 	it("with a secret in a folder's or picture's name: nothing of it reaches the page's files", async () => {
 		w = world(
 			plugin("ann/kept"),
