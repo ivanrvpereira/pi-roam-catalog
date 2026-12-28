@@ -322,6 +322,21 @@ describe("a removal", () => {
 	});
 });
 
+describe("a plugin that curation/plugins.json doesn't list", () => {
+	it("is left out for the reason given there, and its repository's others stay", async () => {
+		const id = "ann/tools#packs/mail";
+		w = world(
+			plugin("ann/tools", { files: { "packs/mail/plugin.json": JSON.stringify({ name: "mail" }) } }),
+			plugin("ben/tools", { files: { "packs/mail/plugin.json": JSON.stringify({ name: "mail" }) } }),
+		);
+		curate(w, "plugins.json", { notListed: { [id]: "part of another plugin" } });
+		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/tools#", "ben/tools#", "ben/tools#packs/mail"]]);
+		assert.deepEqual(JSON.parse(readFileSync(w.folder.site("data", "excluded.json"), "utf8")), [
+			{ id, repo: "ann/tools", path: "packs/mail", name: "mail", reason: "part of another plugin" },
+		]);
+	});
+});
+
 describe("one repository doesn't stop a run", () => {
 	const manifest = (name: unknown, title: unknown = "Title", more: object = {}) => ({
 		"plugin.json": JSON.stringify({ $schema: "pi-roam-plugin.schema.json", name, title, ...more }),

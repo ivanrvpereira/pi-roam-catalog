@@ -79,7 +79,9 @@ export function select(
 				(prefix === undefined || facts.repo.startsWith(`${prefix.slice(0, -1)}/`)
 					? undefined
 					: curation.plugins.originalPrefixes[prefix]);
-			if (name.startsWith("pi.")) leaveOut(repo, path, name, "copy of one of Pi's built-in plugins");
+			const why = curation.plugins.notListed[`${facts.repo}#${path}`];
+			if (why !== undefined) leaveOut(repo, path, name, why);
+			else if (name.startsWith("pi.")) leaveOut(repo, path, name, "copy of one of Pi's built-in plugins");
 			else if (EXAMPLE.test(path) || curation.plugins.examples.includes(name))
 				leaveOut(repo, path, name, "example, template or test plugin");
 			else if (path.startsWith("archive/")) leaveOut(repo, path, name, "in the repository's archive folder");
