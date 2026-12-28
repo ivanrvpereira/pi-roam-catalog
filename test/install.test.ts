@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { commandsIn, installOf } from "../collect/install.ts";
 import { updaterAt } from "../collect/update.ts";
 import { plugin, readCatalog, type World, world } from "./world.ts";
 
@@ -142,6 +143,24 @@ describe("the install command", () => {
 				}
 			}
 		});
+
+	it("names a fork's package only under its owner's scope: its package.json may still name the original's", () => {
+		const own = commandsIn("`pi-roam plugin install npm:@ann/tools`");
+		const none = commandsIn("");
+		const from = (owner: string, isFork: boolean) =>
+			installOf({
+				entry: { repo: `${owner}/tools`, path: "", type: "plugin" },
+				packages: [{ name: "@ann/tools" }],
+				own,
+				root: none,
+				listed: none,
+				isSingle: true,
+				isFork,
+			});
+		assert.equal(from("ben", true), "pi-roam plugin install git:github.com/ben/tools");
+		assert.equal(from("Ann", true), "pi-roam plugin install npm:@ann/tools");
+		assert.equal(from("ben", false), "pi-roam plugin install npm:@ann/tools");
+	});
 
 	it("may name the package that holds all plugins of the repository", async () => {
 		const folder = (name: string) => ({ [`plugins/${name}/plugin.json`]: JSON.stringify({ name: `ann.${name}` }) });

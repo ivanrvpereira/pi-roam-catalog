@@ -174,6 +174,7 @@ function entriesOfRepo(repo: Repo, mates: readonly Selected[], listings: Listing
 				root: rootCommands,
 				listed: commandsIn(listing?.install_cmd ?? ""),
 				isSingle: plugins.length <= 1,
+				isFork: facts.parent !== null,
 			}),
 			mayCopyPictures: mayCopyPictures(licences),
 			candidates,

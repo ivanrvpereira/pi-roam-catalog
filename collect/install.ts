@@ -24,6 +24,7 @@ const isRef = (ref: string): boolean =>
 const isVersion = (version: string): boolean => isRef(version) && !version.includes("/");
 
 const withAt = (at: string | null): string => (at === null ? "" : `@${at}`);
+const isScopeOf = (repo: string, name: string): boolean => name.startsWith(`@${repo.split("/")[0]!.toLowerCase()}/`);
 const fromNpm = (name: string, at: string | null): string => `pi-roam plugin install npm:${name}${withAt(at)}`;
 const fromGitHub = (repo: string, at: string | null): string =>
 	`pi-roam plugin install git:github.com/${repo}${withAt(at)}`;
@@ -91,18 +92,22 @@ export type Installing = {
 	readonly listed: Commands;
 	/** Whether the repository holds no other plugin. */
 	readonly isSingle: boolean;
+	/** Whether the repository is a fork: its `package.json` may still name the original's package. */
+	readonly isFork: boolean;
 };
 
 /**
  * How to install an entry: from npm, where the entry's text names a package that the repository itself declares, from
  * its repository on GitHub, or from a folder of it. `null` where the text doesn't make it clear.
  */
-export function installOf({ entry, packages, own, root, listed, isSingle }: Installing): string | null {
+export function installOf({ entry, packages, own, root, listed, isSingle, isFork }: Installing): string | null {
 	const { repo, path, type } = entry;
 	if (!GITHUB_REPO.test(repo)) return null;
 	const declared = packages.map(({ name, private: isPrivate }) => (isPrivate === true ? null : name));
 	const isUsable = (source: Source) =>
-		"npm" in source ? declared.includes(source.npm) : source.gitHub.toLowerCase() === repo.toLowerCase();
+		"npm" in source
+			? declared.includes(source.npm) && (!isFork || isScopeOf(repo, source.npm))
+			: source.gitHub.toLowerCase() === repo.toLowerCase();
 	const usable = (texts: readonly (readonly Source[])[]) => texts.map((sources) => sources.filter(isUsable));
 	const [ofItsOwn = [], ...others] = usable([own, root, listed].map(({ installed }) => installed));
 	const [addressed = [], ...rest] = usable([own, ...(isSingle ? [root] : [])].map(({ addresses }) => addresses));
