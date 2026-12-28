@@ -1,8 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIRST_DAY } from "./discover.ts";
 import { type Folder, readJson } from "./folder.ts";
-import { NO_SUBMISSIONS, SUBMISSIONS, type Submissions, submissionsIn } from "./submissions.ts";
+import { NO_SUBMISSIONS, readSubmissions, SUBMISSIONS, type Submissions } from "./submissions.ts";
 import type { EntryBase } from "./types.ts";
 
 export type Removal = { readonly repo: string; readonly path?: string; readonly why: string };
@@ -48,9 +47,8 @@ export function readCuration({ root }: Folder): Curation {
 		...NO_CURATION[part],
 		...readJson<Curation[Part]>(join(root, "curation", `${part}.json`), NO_CURATION[part]),
 	});
-	const submissions = join(root, SUBMISSIONS);
 	return {
-		submitted: existsSync(submissions) ? submissionsIn(readFileSync(submissions, "utf8")) : NO_SUBMISSIONS,
+		submitted: readSubmissions(join(root, SUBMISSIONS)),
 		removed: readJson(join(root, "curation", "removed.json"), NO_CURATION.removed),
 		repos: read("repos"),
 		plugins: read("plugins"),

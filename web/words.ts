@@ -10,6 +10,7 @@ const HELPED = [
 	"folder",
 	"busy",
 	"not-checked",
+	"submissions",
 	"cut-off",
 ] as const;
 

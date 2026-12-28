@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { NEW_LINES_MAX, problemsIn } from "../collect/check-submissions.ts";
 import { NO_CURATION, readCuration } from "../collect/curation.ts";
 import { write } from "../collect/folder.ts";
+import { Problem } from "../collect/problem.ts";
 import { submissionsIn } from "../collect/submissions.ts";
 import type { Excluded } from "../collect/types.ts";
 import { updaterAt } from "../collect/update.ts";
@@ -97,6 +98,29 @@ describe("a submitted repository", () => {
 	});
 });
 
+describe("a list of submissions that is no regular file", () => {
+	const list = () => join(w.folder.root, "submissions.txt");
+	const broken: Record<string, () => void> = {
+		"is missing": () => {},
+		"is a link to a list": () => {
+			writeFileSync(join(w.folder.root, "others.txt"), "ann/one");
+			symlinkSync("others.txt", list());
+		},
+		"is a link to nothing": () => symlinkSync("nowhere.txt", list()),
+		"is a folder": () => mkdirSync(list()),
+	};
+	for (const [what, breakIt] of Object.entries(broken))
+		it(`${what}: the run fails, and the page stays`, async () => {
+			unfound(plugin("ann/one"));
+			submit("ann/one");
+			await update();
+			rmSync(list());
+			breakIt();
+			await assert.rejects(update(), (error) => error instanceof Problem && error.kind === "submissions");
+			assert.deepEqual(ids(), ["ann/one#"]);
+		});
+});
+
 describe("a proposed list", () => {
 	const problems = async (proposed: string, listed: string[] = []) => {
 		const curation = readCuration(w.folder);
@@ -172,8 +196,8 @@ describe("the command that checks a proposed list in a pull request", () => {
 		writeFileSync(join(place, "github.json"), JSON.stringify({ repos, pages: [{ repo: "ann/two" }] }));
 	});
 	afterEach(() => rmSync(place, { recursive: true, force: true }));
-	const run = (proposed: string): Promise<{ readonly code: number; readonly said: string }> => {
-		write(join(place, "proposed.txt"), proposed);
+	const proposed = () => join(place, "proposed.txt");
+	const run = (): Promise<{ readonly code: number; readonly said: string }> => {
 		const args = ["submissions", "--repo", "someone/catalogue", "--folder", w.folder.root];
 		const env = {
 			...process.env,
@@ -185,19 +209,43 @@ describe("the command that checks a proposed list in a pull request", () => {
 		return new Promise((resolve) =>
 			execFile(
 				process.execPath,
-				[at("../collect/cli.ts"), ...args, "--proposed", join(place, "proposed.txt")],
+				[at("../collect/cli.ts"), ...args, "--proposed", proposed()],
 				{ env, timeout: 30_000 },
 				(error, said) => resolve({ code: Number(error?.code ?? 0), said }),
 			),
 		);
 	};
 
+	it("refuses one that is no regular file, also where the file it leads to is fine", async () => {
+		assert.equal((await run()).code, 1);
+		write(join(place, "fine.txt"), "ann/one\n");
+		symlinkSync("fine.txt", proposed());
+		assert.deepEqual(await run(), { code: 1, said: "" });
+	});
+
 	it("passes a fine one, and marks the lines of another", async () => {
-		assert.deepEqual(await run("ann/one\n"), { code: 0, said: "fine\n" });
-		assert.deepEqual(await run("ann/one\nann/two\n::warning::x\n"), {
+		write(proposed(), "ann/one\n");
+		assert.deepEqual(await run(), { code: 0, said: "fine, but nobody looked for copies of listed plugins\n" });
+		write(proposed(), "ann/one\nann/two\n::warning::x\n");
+		assert.deepEqual(await run(), {
 			code: 1,
 			said: "::error file=submissions.txt,line=2::listed already\n::error file=submissions.txt,line=3::not one owner/name\n",
 		});
+	});
+
+	it("names the repositories a list no longer has, whatever else is wrong with it", async () => {
+		submit("ann/two", "ann/kept", "ann/gone # by Ben");
+		write(proposed(), "Ann/Kept\n");
+		const gone = ["ann/two", "ann/gone"].map(
+			(repo) => `::notice file=submissions.txt::no longer in the list: ${repo}\n`,
+		);
+		assert.deepEqual(await run(), {
+			code: 0,
+			said: `${gone.join("")}fine, but nobody looked for copies of listed plugins\n`,
+		});
+		write(proposed(), "ann/kept\nann\n");
+		const { code, said } = await run();
+		assert.deepEqual([code, said.startsWith(gone.join(""))], [1, true]);
 	});
 });
 

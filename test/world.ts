@@ -8,6 +8,7 @@ import type { GitHub, Unanswered } from "../collect/github.ts";
 import { isFacet } from "../collect/plugin-rules.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
+import { SUBMISSIONS } from "../collect/submissions.ts";
 import type { RepoFacts } from "../collect/types.ts";
 import type { Tools } from "../collect/update.ts";
 
@@ -81,6 +82,7 @@ export type World = {
 export function world(...repos: Repo[]): World {
 	const root = mkdtempSync(join(tmpdir(), "catalog-test-"));
 	cpSync(PAGE, join(root, "page"), { recursive: true });
+	write(join(root, SUBMISSIONS), "");
 	const headOf = ({ files }: Repo) => id(JSON.stringify(files));
 	const found = (name: string) =>
 		made.repos.find(({ repo, before }) => [repo, before].some((each) => each?.toLowerCase() === name.toLowerCase()));
@@ -239,7 +241,7 @@ export function localGitHub(): LocalGitHub {
 			git(copy, "init", "--quiet", "--initial-branch", "main");
 			git(at(repo), "init", "--quiet", "--bare", "--initial-branch", "main");
 			cpSync(PAGE, join(copy, "page"), { recursive: true });
-			for (const [path, text] of Object.entries({ ".gitignore": "site/\nwork/\n", ...files }))
+			for (const [path, text] of Object.entries({ ".gitignore": "site/\nwork/\n", [SUBMISSIONS]: "", ...files }))
 				write(join(copy, path), text);
 			git(copy, "add", "--all");
 			git(copy, "commit", "--quiet", "--message", "Change");

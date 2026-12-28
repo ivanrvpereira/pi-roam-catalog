@@ -8,7 +8,8 @@ export type ProblemKind =
 	| "busy"
 	| "clone"
 	| "git"
-	| "not-checked";
+	| "not-checked"
+	| "submissions";
 
 /** Something a person can act on. `about` never holds text from a collected repository. */
 export class Problem extends Error {

@@ -1,14 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { problemsIn } from "./check-submissions.ts";
+import { missingFrom, problemsIn } from "./check-submissions.ts";
 import { readCuration } from "./curation.ts";
 import { REPO_NAME } from "./discover.ts";
 import { folderAt } from "./folder.ts";
 import { Problem } from "./problem.ts";
 import { PAGES_BRANCH } from "./publish.ts";
 import { runProgram } from "./run.ts";
-import { SUBMISSIONS, submissionsIn } from "./submissions.ts";
+import { readSubmissions, SUBMISSIONS } from "./submissions.ts";
 import type { CatalogEntry } from "./types.ts";
 import { STAGES, type Stage, toolsFor, updaterAt } from "./update.ts";
 
@@ -47,16 +46,16 @@ try {
 		const page = JSON.parse(
 			await gitHub.file(values.repo, `data/catalog.json?ref=${PAGES_BRANCH}`),
 		) as CatalogEntry[];
-		const problems = await problemsIn(submissionsIn(readFileSync(values.proposed, "utf8")), {
-			gitHub,
-			curation: readCuration(folder),
-			listed: page.map(({ repo }) => repo),
-		});
+		const proposed = readSubmissions(values.proposed);
+		const curation = readCuration(folder);
+		const problems = await problemsIn(proposed, { gitHub, curation, listed: page.map(({ repo }) => repo) });
 		const isInActions = process.env.GITHUB_ACTIONS === "true";
+		for (const repo of missingFrom(proposed, curation.submitted))
+			console.log(`${isInActions ? `::notice file=${SUBMISSIONS}::` : ""}no longer in the list: ${repo}`);
 		for (const { line, problem } of problems)
 			console.log(isInActions ? `::error file=${SUBMISSIONS},line=${line}::${problem}` : `line ${line}: ${problem}`);
 		if (problems.length > 0) process.exitCode = 1;
-		else console.log("fine");
+		else console.log("fine, but nobody looked for copies of listed plugins");
 	} else if (command === "update" || (STAGES as readonly string[]).includes(command)) {
 		const result =
 			command === "update"

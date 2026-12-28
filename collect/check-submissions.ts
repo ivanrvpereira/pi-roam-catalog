@@ -20,6 +20,14 @@ export type Checking = {
 	readonly listed: readonly string[];
 };
 
+const isIn = (list: readonly string[], repo: string): boolean =>
+	list.some((each) => each.toLowerCase() === repo.toLowerCase());
+const namesIn = ({ repos }: Submissions): string[] => repos.map(({ repo }) => repo);
+
+/** The accepted repositories that a proposed list no longer has. */
+export const missingFrom = (proposed: Submissions, accepted: Submissions): string[] =>
+	namesIn(accepted).filter((repo) => !isIn(namesIn(proposed), repo));
+
 /**
  * Why the new lines of a proposed list can't be accepted. No text of a repository is in the answer: it goes to a log
  * that GitHub reads commands from.
@@ -29,9 +37,7 @@ export async function problemsIn(
 	{ gitHub, curation, listed }: Checking,
 ): Promise<LineProblem[]> {
 	const problems = badLines.map((line): LineProblem => ({ line, problem: "not one owner/name" }));
-	const isIn = (list: readonly string[], repo: string) =>
-		list.some((each) => each.toLowerCase() === repo.toLowerCase());
-	const accepted = curation.submitted.repos.map(({ repo }) => repo);
+	const accepted = namesIn(curation.submitted);
 	const added = repos.filter(({ line, repo }) => {
 		const isTwice = repos.some((other) => other.line < line && isIn([other.repo], repo));
 		if (isTwice) problems.push({ line, problem: "in the list already" });

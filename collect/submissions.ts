@@ -1,3 +1,5 @@
+import { lstatSync, readFileSync } from "node:fs";
+import { Problem } from "./problem.ts";
 import { secretsIn } from "./secrets.ts";
 
 /** The file at the top of the catalogue's repository that people add repositories to. */
@@ -23,4 +25,14 @@ export function submissionsIn(text: string): Submissions {
 		repos: written.filter(isRepo),
 		badLines: written.filter((each) => !isRepo(each)).map(({ line }) => line),
 	};
+}
+
+/** The list in a file. A link, a folder or no file at all isn't an empty list: it ends the work. */
+export function readSubmissions(file: string): Submissions {
+	try {
+		if (lstatSync(file).isFile()) return submissionsIn(readFileSync(file, "utf8"));
+	} catch {
+		// The error would name the machine's folders.
+	}
+	throw new Problem("submissions", `${SUBMISSIONS} is missing, unreadable or no regular file`);
 }
