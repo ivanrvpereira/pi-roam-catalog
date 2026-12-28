@@ -93,6 +93,8 @@ export type Updater = {
 const MODEL_FAILED = "the model failed";
 /** One entry takes one request, or two. What is over this waits for the next run. */
 export const MODEL_REQUESTS_MAX = 300;
+/** Of these, the most that may go to judging repositories: the rest is for descriptions. */
+const JUDGING_REQUESTS_MAX = 150;
 /** A run that was cut off longer ago than this starts from the beginning. */
 const RESUME_WITHIN_MS = 12 * 3_600_000;
 
@@ -120,10 +122,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		const curation = readCuration(folder);
 		return { ...curation, removed: [...curation.removed, ...gated().renamed] };
 	};
-	const mayAsk = () => {
+	const mayAsk = (max: number) => () => {
 		const { asked } = state();
-		if (asked >= MODEL_REQUESTS_MAX) {
-			note("questions left for the next run", `a run asks the model ${MODEL_REQUESTS_MAX} times at most`);
+		if (asked >= max) {
+			const what = max === JUDGING_REQUESTS_MAX ? " which repositories are about Pi Roam" : "";
+			note("questions left for the next run", `a run asks the model${what} ${max} times at most`);
 			return false;
 		}
 		change({ asked: asked + 1 });
@@ -178,7 +181,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					ask: askModel,
 					accept: relatedOf,
 					answered,
-					mayAsk,
+					mayAsk: mayAsk(JUDGING_REQUESTS_MAX),
 					signal,
 				});
 				if (failure !== null) note(MODEL_FAILED, failure);
@@ -248,12 +251,11 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const { kept, open } = answersFor(listed, before);
 			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
 			if (open.length > 0 && askModel !== null) {
-				// Entries that wait for their first description come before those that only change.
-				open.sort((a, b) => Number(kept[a.id] !== undefined) - Number(kept[b.id] !== undefined));
-				const questions = open.map(({ question }) => question);
+				const asking = inTurns(open, ({ id }) => kept[id] === undefined);
+				const questions = asking.map(({ question }) => question);
 				let given = 0;
 				const answered = (at: number, answer: Answer) => {
-					const { id, textHash } = open[at]!;
+					const { id, textHash } = asking[at]!;
 					kept[id] = { ...answer, textHash };
 					writeRecords(answersFile, kept);
 					given += 1;
@@ -263,7 +265,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					ask: askModel,
 					accept: summaryOf,
 					answered,
-					mayAsk,
+					mayAsk: mayAsk(MODEL_REQUESTS_MAX),
 					signal,
 				});
 				if (failure !== null) note(MODEL_FAILED, failure);
@@ -371,6 +373,22 @@ export function answersFor(
 		if (answer?.textHash !== entry.textHash) open.push(entry);
 	}
 	return { kept, open };
+}
+
+/**
+ * One entry of each repository, then a second of each, and so on, so that none with many entries uses up the requests.
+ * In every turn, entries that wait for their first description come before those that only change.
+ */
+function inTurns(entries: readonly PicturedEntry[], isWaiting: (entry: PicturedEntry) => boolean): PicturedEntry[] {
+	const turns = new Map<string, number>();
+	return [...entries.filter(isWaiting), ...entries.filter((entry) => !isWaiting(entry))]
+		.map((entry) => {
+			const turn = turns.get(entry.repo) ?? 0;
+			turns.set(entry.repo, turn + 1);
+			return { entry, turn };
+		})
+		.sort((a, b) => a.turn - b.turn)
+		.map(({ entry }) => entry);
 }
 
 /** Stars and dates change every day: an entry counts as changed when what it says does. */

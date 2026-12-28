@@ -154,6 +154,40 @@ describe("the next run", () => {
 		assert.deepEqual([(await update()).waiting, w.asked.length], [[], 6]);
 	});
 
+	it("takes turns between repositories, so that one with many plugins leaves room for the others", async () => {
+		w = world(plugin("zoe/changed"));
+		await update();
+		w.repos[0]!.files["README.md"] = "# Changed\n\nIt counts better.";
+		const many = Array.from({ length: MODEL_REQUESTS_MAX + 20 }, (_, at): [string, string] => [
+			`plugins/p${at}/plugin.json`,
+			JSON.stringify({ name: `ann.p${at}`, title: `Part ${at}` }),
+		]);
+		w.repos.push(plugin("ann/many", { files: Object.fromEntries(many) }), plugin("ben/one"), plugin("ben/two"));
+		forget();
+		await update();
+		assert.equal(w.asked.length, MODEL_REQUESTS_MAX);
+		assert.deepEqual(
+			["The one", "The two", "The changed"].filter((title) => !w.asked.includes(title)),
+			[],
+		);
+	});
+
+	it("keeps room for descriptions when many repositories have to be judged", async () => {
+		const unclear = Array.from({ length: MODEL_REQUESTS_MAX + 20 }, (_, at) => ({
+			repo: `ann/notes-${at}`,
+			createdAt: "2026-12-20T00:00:00Z",
+			files: { "README.md": `Notes ${at}` },
+		}));
+		w = world(...unclear, plugin("ben/one"));
+		const result = await update();
+		assert.deepEqual([ids(), result.waiting], [["ben/one#"], []]);
+		assert.match(JSON.stringify(result.notes), /left for the next run/);
+		const judged = w.asked.length;
+		forget();
+		await update();
+		assert.ok(judged < MODEL_REQUESTS_MAX && w.asked.length > 0);
+	});
+
 	it("says first that the model failed, whatever else isn't complete", async () => {
 		const picture = { files: { "docs/screenshot.png": "a picture" } };
 		w = world(...Array.from({ length: 10 }, (_, at) => plugin(`ann/new-${at}`, picture)));

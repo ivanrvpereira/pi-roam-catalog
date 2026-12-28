@@ -37,7 +37,7 @@ You need Pi Roam 1.10 or newer on macOS or Linux, and these programs on the mach
 
 The plugin has its own clock and needs no session and no open page. A run that a restart cuts off goes on afterwards. Runs missed while Pi was down are made up for by one run at the next start. There is never more than one at a time.
 
-The model gets one repository's text at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times; the rest waits for the next one. Without a model, or when it fails, new entries wait and old ones keep their description. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
+The model gets one repository's text at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories, and takes turns between repositories; the rest waits for the next one. Without a model, or when it fails, new entries wait and old ones keep their description. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
 
 ## What a run does
 
