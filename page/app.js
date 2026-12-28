@@ -72,7 +72,7 @@ function readView() {
   if (!categories.has(view.c)) view.c = '';
   if (!repos.has(view.repo)) view.repo = '';
   if (!byId.has(view.e)) view.e = '';
-  if (!(view.sort in SORTS)) view.sort = '';
+  if (!Object.hasOwn(SORTS, view.sort)) view.sort = '';
   if (!['7', '30', '90'].includes(view.since)) view.since = '';
   return view;
 }
