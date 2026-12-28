@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Folder, folderAt } from "../collect/folder.ts";
 import { Problem, type ProblemKind } from "../collect/problem.ts";
 import { repositoryAt } from "../collect/publish.ts";
-import { runProgram } from "../collect/run.ts";
+import { type Run, runProgram } from "../collect/run.ts";
 import { type Tools, updaterAt } from "../collect/update.ts";
 import { type LocalGitHub, localGitHub, plugin, type World, world } from "./world.ts";
 
@@ -178,6 +178,18 @@ describe("publishing", () => {
 		git("remote", "set-url", "--push", "origin", "https://github.com/else/catalogue.git");
 		await assert.rejects(updater().publish(REPO), problem("folder"));
 		assert.deepEqual([branches(), branches("else/catalogue")], [["main"], ["main"]]);
+	});
+
+	it("says that GitHub failed, not the connection, where GitHub answers with an error", async () => {
+		const failing: Run = async (program, args, options) =>
+			args.includes("fetch")
+				? {
+						code: 128,
+						stdout: Buffer.from(""),
+						stderr: "fatal: unable to access 'https://github.com/a/b/': The requested URL returned error: 503",
+					}
+				: runProgram(program, args, options);
+		await assert.rejects(updater({ repository: repositoryAt(folder, failing) }).update(REPO), problem("github"));
 	});
 
 	it("that fails leaves nothing that looks published", async () => {

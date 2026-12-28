@@ -50,6 +50,7 @@ export function repositoryAt(folder: Folder, run: Run, signal?: AbortSignal): Re
 	const git = async (args: readonly string[], env?: Record<string, string>): Promise<string> => {
 		const { code, stdout, stderr } = await attempt(args, env);
 		if (code === 0) return stdout.toString("utf8").trim();
+		if (/requested URL returned error/i.test(stderr)) throw new Problem("github", lastLine(stderr));
 		if (/could not resolve host|unable to access|timed out/i.test(stderr)) throw new Problem("offline");
 		throw new Problem("git", `git ${args[0]}: ${lastLine(stderr)}`);
 	};

@@ -67,3 +67,36 @@ describe("what GitHub doesn't answer isn't taken for missing", () => {
 		assert.equal(await gh.ahead(fork), null);
 	});
 });
+
+describe("a question that fails again and again", () => {
+	const ending = (words: string): Promise<unknown> =>
+		gitHub(
+			async () => ({ code: 1, stdout: Buffer.from(""), stderr: words }),
+			undefined,
+			async () => {},
+		)
+			.tree("ann/one", "abc")
+			.catch((error: unknown) => error);
+	for (const words of [
+		"gh: HTTP 502: Bad Gateway (https://api.github.com/graphql)",
+		"gh: We couldn't respond to your request in time. (HTTP 504)",
+		"gh: The connection to the database failed: timeout (HTTP 500)",
+		'Post "https://api.github.com/graphql": net/http: timeout awaiting response headers',
+		'Get "https://api.github.com/repos/ann/one": read tcp 10.0.0.2:5000->140.82.121.5:443: connection reset by peer',
+		"gh timed out",
+	])
+		it(`is about its repository alone: ${words}`, async () => {
+			assert.ok(isGitHub(await ending(words)));
+		});
+
+	for (const words of [
+		"error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+		'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host',
+		'Post "https://api.github.com/graphql": dial tcp 140.82.121.5:443: i/o timeout',
+		'Get "https://api.github.com/": dial tcp 140.82.121.5:443: connect: network is unreachable',
+	])
+		it(`ends the run where there is no connection: ${words}`, async () => {
+			const error = await ending(words);
+			assert.ok(error instanceof Problem && error.kind === "offline");
+		});
+});

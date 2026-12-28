@@ -49,10 +49,16 @@ plugin:object(expression:"HEAD:plugin.json"){... on Blob{text}} pkg:object(expre
 
 const CODE_SEARCH_GAP_MS = 6_700;
 const TRIES = 6;
+/** What `gh` says when it couldn't connect at all. A connection that then breaks or times out may be about one question. */
+const NO_CONNECTION = /dial tcp|error connecting to/i;
 
-export function gitHub(run: Run, signal?: AbortSignal): GitHub {
-	const wait = (ms: number) => sleep(ms, undefined, signal === undefined ? {} : { signal });
+export type Wait = (ms: number) => Promise<unknown>;
 
+export function gitHub(
+	run: Run,
+	signal?: AbortSignal,
+	wait: Wait = (ms) => sleep(ms, undefined, signal === undefined ? {} : { signal }),
+): GitHub {
 	async function api(args: readonly string[]): Promise<{ readonly text: string; readonly status: number }> {
 		let words = "";
 		for (let tried = 0; tried < TRIES; tried++) {
@@ -69,8 +75,7 @@ export function gitHub(run: Run, signal?: AbortSignal): GitHub {
 			await wait(limited ? 65_000 : 4_000 * (tried + 1));
 		}
 		if (/rate limit|HTTP 429/i.test(words)) throw new Problem("rate-limit");
-		if (/dial tcp|no such host|connection|unreachable|error connecting|timeout/i.test(words))
-			throw new Problem("offline");
+		if (!/HTTP \d{3}/.test(words) && NO_CONNECTION.test(words)) throw new Problem("offline");
 		throw new Problem("github", words.split("\n")[0]);
 	}
 
