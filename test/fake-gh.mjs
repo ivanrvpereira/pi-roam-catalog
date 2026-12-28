@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Stands in for `gh`: answers from the JSON file FAKE_GITHUB names, `{ repos: { name: { files, ...facts } }, hang }`.
+// Stands in for `gh`: answers from the JSON file FAKE_GITHUB names, `{ repos: { name: { files, ...facts } }, pages, hang }`
+// (`pages`: the entries of the public page).
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 
-const { repos, hang = false, signedOut = false } = JSON.parse(readFileSync(process.env.FAKE_GITHUB, "utf8"));
+const { repos, pages, hang = false, signedOut = false } = JSON.parse(readFileSync(process.env.FAKE_GITHUB, "utf8"));
 const id = (text) => createHash("sha1").update(text).digest("hex");
 const headOf = ({ files }) => id(JSON.stringify(files));
 const say = (value) => process.stdout.write(typeof value === "string" ? value : JSON.stringify(value));
@@ -30,6 +31,7 @@ const factsOf = (name) => {
 		owner: { login: name.split("/")[0] },
 		parent: null,
 		repositoryTopics: { nodes: [] },
+		...(repo.createdAt === undefined ? {} : { createdAt: repo.createdAt }),
 	};
 };
 const text = (content) => (content === undefined ? null : { text: content });
@@ -45,6 +47,8 @@ if (tree) {
 		size: content.length,
 	}));
 	say({ sha: headOf(repos[tree[1]]), tree: blobs });
+} else if (pages && args.some((arg) => arg.endsWith("/contents/data/catalog.json?ref=gh-pages"))) {
+	say(pages);
 } else if (query) {
 	const data = {};
 	const errors = [];

@@ -1,15 +1,22 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { problemsIn } from "./check-submissions.ts";
+import { readCuration } from "./curation.ts";
 import { REPO_NAME } from "./discover.ts";
 import { folderAt } from "./folder.ts";
 import { Problem } from "./problem.ts";
+import { PAGES_BRANCH } from "./publish.ts";
 import { runProgram } from "./run.ts";
+import { SUBMISSIONS, submissionsIn } from "./submissions.ts";
+import type { CatalogEntry } from "./types.ts";
 import { STAGES, type Stage, toolsFor, updaterAt } from "./update.ts";
 
 const USAGE = `Usage: node collect/cli.ts <command> --repo <owner/name> [--folder <working copy>]
 
   update       every stage in order; goes on where a run was cut off
   publish      put the checked page online
+  submissions  check the new lines of a proposed list (--proposed <file>) against this one's
 
   Stages: ${STAGES.join(", ")}
 
@@ -22,6 +29,7 @@ const { values, positionals } = parseArgs({
 		folder: { type: "string", default: "." },
 		repo: { type: "string", default: "" },
 		"allow-drop": { type: "boolean", default: false },
+		proposed: { type: "string", default: "" },
 	},
 });
 const [command = ""] = positionals;
@@ -34,6 +42,21 @@ try {
 		process.exitCode = 2;
 	} else if (command === "publish") {
 		console.log((await updater.publish(values.repo)) ? "published" : "nothing new to publish");
+	} else if (command === "submissions" && values.proposed !== "") {
+		const { gitHub } = toolsFor(folder, runProgram, null);
+		const page = JSON.parse(
+			await gitHub.file(values.repo, `data/catalog.json?ref=${PAGES_BRANCH}`),
+		) as CatalogEntry[];
+		const problems = await problemsIn(submissionsIn(readFileSync(values.proposed, "utf8")), {
+			gitHub,
+			curation: readCuration(folder),
+			listed: page.map(({ repo }) => repo),
+		});
+		const isInActions = process.env.GITHUB_ACTIONS === "true";
+		for (const { line, problem } of problems)
+			console.log(isInActions ? `::error file=${SUBMISSIONS},line=${line}::${problem}` : `line ${line}: ${problem}`);
+		if (problems.length > 0) process.exitCode = 1;
+		else console.log("fine");
 	} else if (command === "update" || (STAGES as readonly string[]).includes(command)) {
 		const result =
 			command === "update"

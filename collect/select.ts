@@ -1,5 +1,6 @@
 import type { Curation } from "./curation.ts";
 import { isEntryRemoved } from "./curation.ts";
+import { FIRST_DAY } from "./discover.ts";
 import type { RepoFiles } from "./fetch.ts";
 import { isBuiltIn, type Manifest, pluginsIn } from "./plugin-rules.ts";
 import type { Excluded, RepoFacts } from "./types.ts";
@@ -100,6 +101,10 @@ export function select(
 		const also = curation.repos.alsoProjects.includes(name);
 		if (wholeOut.has(repo) || (listed.has(repo) && !also)) return [];
 		if (isEntryRemoved(curation, { repo: name, path: "", type: "project" })) return [];
+		if (repo.facts.createdAt < FIRST_DAY) {
+			if (!listed.has(repo)) leaveOut(repo, "", null, "older than Pi Roam and without a plugin for it");
+			return [];
+		}
 		if (holdsCopies.has(repo) && !also) {
 			leaveOut(repo, "", null, "holds only copies listed elsewhere");
 			return [];

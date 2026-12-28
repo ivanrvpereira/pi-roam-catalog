@@ -1,11 +1,16 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FIRST_DAY } from "./discover.ts";
 import { type Folder, readJson } from "./folder.ts";
+import { NO_SUBMISSIONS, SUBMISSIONS, type Submissions, submissionsIn } from "./submissions.ts";
 import type { EntryBase } from "./types.ts";
 
 export type Removal = { readonly repo: string; readonly path?: string; readonly why: string };
 
-/** What a person decided by hand, in `curation/` on the main branch. */
+/** What a person decided by hand, in `curation/` and `submissions.txt` on the main branch. */
 export type Curation = {
+	/** Repositories people suggested and a person accepted. */
+	readonly submitted: Submissions;
 	readonly removed: readonly Removal[];
 	readonly repos: {
 		readonly related: Readonly<Record<string, "yes" | "no">>;
@@ -31,6 +36,7 @@ export type Curation = {
 };
 
 export const NO_CURATION: Curation = {
+	submitted: NO_SUBMISSIONS,
 	removed: [],
 	repos: { related: {}, ownForks: [], alsoProjects: [], notListed: {} },
 	plugins: { originals: {}, originalPrefixes: {}, examples: [] },
@@ -42,7 +48,9 @@ export function readCuration({ root }: Folder): Curation {
 		...NO_CURATION[part],
 		...readJson<Curation[Part]>(join(root, "curation", `${part}.json`), NO_CURATION[part]),
 	});
+	const submissions = join(root, SUBMISSIONS);
 	return {
+		submitted: existsSync(submissions) ? submissionsIn(readFileSync(submissions, "utf8")) : NO_SUBMISSIONS,
 		removed: readJson(join(root, "curation", "removed.json"), NO_CURATION.removed),
 		repos: read("repos"),
 		plugins: read("plugins"),
@@ -56,11 +64,18 @@ const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
 export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
 	removed.some((each) => each.path === undefined && same(each.repo, repo));
 
+/** Whether a repository made on this day may be listed: an older one only where it was submitted. */
+export const isYoungEnough = (
+	{ submitted }: Curation,
+	{ repo, createdAt }: Pick<EntryBase, "repo" | "createdAt">,
+): boolean => createdAt >= FIRST_DAY || submitted.repos.some((each) => same(each.repo, repo));
+
 /** Whether a person decided that this entry stays out. */
 export const isLeftOutByHand = (
 	curation: Curation,
-	entry: Pick<EntryBase, "repo" | "path" | "type" | "name">,
+	entry: Pick<EntryBase, "repo" | "path" | "type" | "name" | "createdAt">,
 ): boolean =>
+	!isYoungEnough(curation, entry) ||
 	isEntryRemoved(curation, entry) ||
 	curation.repos.related[entry.repo] === "no" ||
 	curation.repos.notListed[entry.repo] !== undefined ||

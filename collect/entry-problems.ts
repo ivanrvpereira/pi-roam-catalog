@@ -1,6 +1,5 @@
 import { CATEGORIES } from "./categories.ts";
-import { type Curation, isEntryRemoved } from "./curation.ts";
-import { FIRST_DAY } from "./discover.ts";
+import { type Curation, isEntryRemoved, isYoungEnough } from "./curation.ts";
 import { isPlainInstall } from "./install.ts";
 import type { CatalogEntry } from "./types.ts";
 
@@ -27,7 +26,7 @@ export function entryProblems(entry: Partial<CatalogEntry>, curation: Curation):
 		Array.isArray(tags) &&
 		Array.isArray(images);
 	if (!valid) problems.push("entry not valid");
-	if ((createdAt ?? "") < FIRST_DAY) problems.push("repository too old");
+	if (!isYoungEnough(curation, { repo: repo ?? "", createdAt: createdAt ?? "" })) problems.push("repository too old");
 	if (!(CATEGORIES as readonly (string | undefined)[]).includes(category)) problems.push("no category");
 	if (typeof summary !== "string" || summary.trim() === "") problems.push("no summary");
 	const { path = "", install = null } = entry;

@@ -207,7 +207,8 @@ describe("publishing", () => {
 		await updater().publish(REPO);
 		w.repos = [plugin("ben/one", { before: "ann/one" }), plugin("ben/two", { before: "ann/two" })];
 		rmSync(folder.root, { recursive: true });
-		assert.deepEqual([(await updater().update(REPO)).failures, ids()], [[], ["ben/one#", "ben/two#"]]);
+		for (const _run of ["the first by the new name", "one after it was not published"])
+			assert.deepEqual([(await updater().update(REPO)).failures, ids()], [[], ["ben/one#", "ben/two#"]]);
 	});
 
 	it("tells the next run by which rules the page was made, also where it doesn't say", async () => {

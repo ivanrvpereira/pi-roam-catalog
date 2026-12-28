@@ -3,7 +3,7 @@ import { isRepoRemoved } from "./curation.ts";
 import { type Candidates, FIRST_DAY } from "./discover.ts";
 import { evidenceOf } from "./evidence.ts";
 import { hash, pooled } from "./folder.ts";
-import type { GitHub } from "./github.ts";
+import type { GitHub, Unanswered } from "./github.ts";
 import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
 import { RELATED_VERSION } from "./questions.ts";
 import { secretsIn } from "./secrets.ts";
@@ -25,6 +25,14 @@ export type Gate = {
 	readonly names: Readonly<Record<string, string>>;
 };
 
+/** The removals of repositories that have another name by now, by that name. */
+export const removalsNow = ({ removed }: Curation, answers: ReadonlyMap<string, RepoFacts | Unanswered>): Removal[] =>
+	removed.flatMap((removal) => {
+		const facts = answers.get(removal.repo);
+		if (facts === "unknown") throw new Problem("github", `no answer for ${removal.repo}, which has removed entries`);
+		return typeof facts === "object" && facts.repo !== removal.repo ? [{ ...removal, repo: facts.repo }] : [];
+	});
+
 /**
  * Decides from names and dates before any file is asked for. Only a repository that is young enough, and that nothing
  * says anything about yet, has its files looked at. An answer stands until a model gives another one.
@@ -37,14 +45,21 @@ export async function gate(
 	note: Note,
 	signal?: AbortSignal,
 ): Promise<Gate> {
-	const names = Object.keys(candidates);
+	const submitted = new Set(curation.submitted.repos.map(({ repo }) => repo.toLowerCase()));
+	for (const line of curation.submitted.badLines)
+		note("line of submissions.txt left out", `line ${line}: no owner/name`);
+	const found = new Set(Object.keys(candidates).map((name) => name.toLowerCase()));
+	const names = [
+		...Object.keys(candidates),
+		...curation.submitted.repos.flatMap(({ repo }) => {
+			if (found.has(repo.toLowerCase())) return [];
+			found.add(repo.toLowerCase());
+			return [repo];
+		}),
+	];
 	const answers = await gitHub.facts([...new Set([...names, ...curation.removed.map(({ repo }) => repo)])]);
 	// GitHub answers for an old name with the new one, so what was removed stays out after a rename.
-	const renamed = curation.removed.flatMap((removal): Removal[] => {
-		const facts = answers.get(removal.repo);
-		if (facts === "unknown") throw new Problem("github", `no answer for ${removal.repo}, which has removed entries`);
-		return typeof facts === "object" && facts.repo !== removal.repo ? [{ ...removal, repo: facts.repo }] : [];
-	});
+	const renamed = removalsNow(curation, answers);
 	const rules = { ...curation, removed: [...curation.removed, ...renamed] };
 
 	const decisions: Record<string, Decision> = {};
@@ -55,34 +70,38 @@ export async function gate(
 	};
 	const young = new Map<
 		string,
-		{ readonly facts: RepoFacts; readonly names: string[]; readonly sources: Set<string> }
+		{ readonly facts: RepoFacts; readonly names: string[]; readonly sources: Set<string>; isSubmitted: boolean }
 	>();
 	for (const name of names) {
 		const facts = answers.get(name) ?? "unknown";
 		if (isRepoRemoved(rules, name)) continue;
+		const present = typeof facts === "object" ? facts.repo : name;
+		const isSubmitted = [name, present].some((each) => submitted.has(each.toLowerCase()));
+		if (facts === "gone" && isSubmitted) note("submission left out", `${name}: no public repository`);
 		if (facts === "unknown") leaveOpen(name, decided[name]);
-		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && facts.createdAt >= FIRST_DAY) {
+		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && (facts.createdAt >= FIRST_DAY || isSubmitted)) {
 			// What was found under a harmless name may have been renamed since.
 			const secrets = secretsIn(facts.repo);
 			if (secrets.length > 0) {
 				note("repository left out", `${name}: possible secret (${secrets.join(", ")}) in its present name`);
 				continue;
 			}
-			const known = young.get(facts.repo) ?? { facts, names: [], sources: new Set() };
+			const known = young.get(facts.repo) ?? { facts, names: [], sources: new Set(), isSubmitted: false };
 			young.set(facts.repo, known);
 			known.names.push(name);
+			known.isSubmitted ||= isSubmitted;
 			for (const source of candidates[name] ?? []) known.sources.add(source);
 		}
 	}
 
 	const unjudged: { readonly facts: RepoFacts; readonly seen: string; readonly before: Decision | undefined }[] = [];
-	for (const { facts, names, sources } of young.values()) {
+	for (const { facts, names, sources, isSubmitted } of young.values()) {
 		const { repo } = facts;
 		const seen = hash([RELATED_VERSION, facts.description, facts.topics, facts.head]);
 		const before = decided[repo] ?? names.map((name) => decided[name]).find((decision) => decision !== undefined);
 		const byHand = curation.repos.related[repo];
 		if (byHand === "no") continue;
-		if (byHand === "yes" || ["schema", "package", "directory"].some((source) => sources.has(source)))
+		if (byHand === "yes" || isSubmitted || ["schema", "package", "directory"].some((source) => sources.has(source)))
 			decisions[repo] = { related: "yes", by: "listing", seen: "" };
 		else if (before?.related === "yes" || before?.seen === seen) decisions[repo] = before;
 		else unjudged.push({ facts, seen, before });
@@ -119,11 +138,11 @@ export async function gate(
 	const related = [...young.values()]
 		.map(({ facts }) => facts)
 		.filter(({ repo }) => decisions[repo]?.related === "yes");
-	const present = names.flatMap((name): [string, string][] => {
+	const renames = names.flatMap((name): [string, string][] => {
 		const facts = answers.get(name);
 		return typeof facts === "object" && facts.repo.toLowerCase() !== name.toLowerCase()
 			? [[name.toLowerCase(), facts.repo]]
 			: [];
 	});
-	return { related, decisions, unclear, unknown, renamed, names: Object.fromEntries(present) };
+	return { related, decisions, unclear, unknown, renamed, names: Object.fromEntries(renames) };
 }

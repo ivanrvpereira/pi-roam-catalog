@@ -101,7 +101,8 @@ export async function fetchRepos(
 	return { files, failed };
 }
 
-async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
+/** The files of one repository. What is the same as `before` isn't asked for again. */
+export async function fetchRepo(gitHub: GitHub, facts: RepoFacts, head: string, before: RepoFiles): Promise<RepoFiles> {
 	const { root, folders, isWhole, ...tree } = await gitHub.tree(facts.repo, head);
 	if (!isWhole) throw new Problem("github", "more files than GitHub lists");
 	const ahead = await gitHub.ahead(facts);

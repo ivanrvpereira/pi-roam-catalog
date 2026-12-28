@@ -121,7 +121,10 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	/** The decisions made by hand, which also hold for a repository's present name. */
 	const rules = (): Curation => {
 		const curation = readCuration(folder);
-		return { ...curation, removed: [...curation.removed, ...gated().renamed] };
+		const { renamed, names } = gated();
+		const { repos, badLines } = curation.submitted;
+		const now = repos.map(({ line, repo }) => ({ line, repo: names[repo.toLowerCase()] ?? repo }));
+		return { ...curation, submitted: { repos: now, badLines }, removed: [...curation.removed, ...renamed] };
 	};
 	const mayAsk = (max: number) => () => {
 		const { asked } = state();
