@@ -1,0 +1,62 @@
+{
+	"skip": [
+		{
+			"repo": "apoapostolov/pi-roam-extensions",
+			"picture": "docs/hero.png"
+		},
+		{
+			"repo": "doitian/pi-roam-plugins",
+			"picture": "plugins/pi-dotjam/assets/dotjam-x.png"
+		},
+		{
+			"repo": "Mt1Gr/agents-native-slopware",
+			"picture": "pi/docs/subagents/select.png"
+		},
+		{
+			"repo": "preetjdp/pi-roam-teenytiny",
+			"picture": "assets/readme.png"
+		},
+		{
+			"repo": "ram4-dev/pi-roam-mobile",
+			"picture": "app/assets/adaptive.png"
+		},
+		{
+			"repo": "ssdiwu/magpie-agent-pi-roam",
+			"picture": "assets/cover.png"
+		},
+		{
+			"repo": "vandaimer/pi-bot",
+			"picture": "docs/images/how-it-works.png"
+		},
+		{
+			"repo": "ryg40/tenant-pi-roam-core",
+			"picture": "packages/coding-agent/docs/images/tree-view.png"
+		},
+		{
+			"repo": "EstebanForge/pi-roam-mobile",
+			"picture": "https://github.com/user-attachments/assets/b638b486-9279-4329-a055-7c31d047766e"
+		},
+		{
+			"repo": "jal-co/pi-roam-spotify",
+			"picture": "assets/preview.png"
+		},
+		{
+			"repo": "jal-co/pi-roam-spotify",
+			"picture": "docs/preview.png"
+		},
+		{
+			"repo": "dbachelder/pi-roam-ardia",
+			"picture": "screenshots/hero.webp"
+		}
+	],
+	"add": [
+		{
+			"repo": "souliane/pi-roam-factory",
+			"path": "plugins/factory",
+			"picture": "docs/pictures/board-desktop-light.png"
+		}
+	],
+	"frames": {
+		"plan-limits.gif": 0.5
+	}
+}

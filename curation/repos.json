@@ -1,0 +1,27 @@
+{
+	"related": {},
+	"ownForks": [
+		"badlogic/pi-roam-browser",
+		"dbachelder/pi-roam-automation",
+		"Eirote/pi-roam-home-assistant-voice",
+		"janbam/pi-roam-discord",
+		"janbam/pi-roam-threads",
+		"kanker2/pi-roam-session-navigation",
+		"llamas-in-hats/pi-roam-cliproxyapi-provider",
+		"Maladus/pi-roam-usage",
+		"QuangThai/pi-roam-browser",
+		"radumarias/pi-roam-coordinator",
+		"wangyePHD/pi-roam-remote"
+	],
+	"alsoProjects": [
+		"anulman/pippi",
+		"lmy414/RoamBlocks",
+		"ryg40/tenant-pi-roam-core"
+	],
+	"notListed": {
+		"Cyber3x/pi-roam-plugins": "empty repository or only a stub",
+		"jianjustin/pi-roam-plugins": "empty repository or only a stub",
+		"jmcombs/pi-roam-plugins": "empty repository or only a stub",
+		"robinojw/pi-freehand": "copy of earendil-works/pi without Pi Roam plugins of its own"
+	}
+}

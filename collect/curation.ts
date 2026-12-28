@@ -1,0 +1,58 @@
+import { join } from "node:path";
+import { type Folder, readJson } from "./folder.ts";
+
+export type Removal = { readonly repo: string; readonly path?: string; readonly why: string };
+
+/** What a person decided by hand, in `curation/` on the main branch. */
+export type Curation = {
+	readonly removed: readonly Removal[];
+	readonly repos: {
+		readonly related: Readonly<Record<string, "yes" | "no">>;
+		/** Forks that became projects of their own. */
+		readonly ownForks: readonly string[];
+		/** Repositories listed as a project beside their plugins. */
+		readonly alsoProjects: readonly string[];
+		readonly notListed: Readonly<Record<string, string>>;
+	};
+	readonly plugins: {
+		/** Plugin name → the repository it comes from; the same name elsewhere is a copy. */
+		readonly originals: Readonly<Record<string, string>>;
+		/** Start of a plugin name → the repository all such plugins come from. */
+		readonly originalPrefixes: Readonly<Record<string, string>>;
+		readonly examples: readonly string[];
+	};
+	readonly pictures: {
+		readonly skip: readonly { readonly repo: string; readonly picture: string }[];
+		readonly add: readonly { readonly repo: string; readonly path: string; readonly picture: string }[];
+		/** Animation's file name → which part of it to show, 0 to 1. */
+		readonly frames: Readonly<Record<string, number>>;
+	};
+};
+
+export const NO_CURATION: Curation = {
+	removed: [],
+	repos: { related: {}, ownForks: [], alsoProjects: [], notListed: {} },
+	plugins: { originals: {}, originalPrefixes: {}, examples: [] },
+	pictures: { skip: [], add: [], frames: {} },
+};
+
+export function readCuration({ root }: Folder): Curation {
+	const read = <Part extends keyof Curation>(part: Part): Curation[Part] => ({
+		...NO_CURATION[part],
+		...readJson<Curation[Part]>(join(root, "curation", `${part}.json`), NO_CURATION[part]),
+	});
+	return {
+		removed: readJson(join(root, "curation", "removed.json"), NO_CURATION.removed),
+		repos: read("repos"),
+		plugins: read("plugins"),
+		pictures: read("pictures"),
+	};
+}
+
+const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+
+export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
+	removed.some((each) => each.path === undefined && same(each.repo, repo));
+
+export const isEntryRemoved = ({ removed }: Curation, repo: string, path: string): boolean =>
+	removed.some((each) => same(each.repo, repo) && (each.path === undefined || each.path === path));

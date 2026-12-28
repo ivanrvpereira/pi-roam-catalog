@@ -1,0 +1,54 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/** The working copy: a clone of the catalogue's repository, with the page (`site`) and the cache (`work`) beside it. */
+export type Folder = {
+	readonly root: string;
+	readonly site: (...path: string[]) => string;
+	readonly work: (...path: string[]) => string;
+};
+
+export const folderAt = (root: string): Folder => ({
+	root,
+	site: (...path) => join(root, "site", ...path),
+	work: (...path) => join(root, "work", ...path),
+});
+
+export function write(file: string, content: string | Uint8Array): void {
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(`${file}.new`, content);
+	renameSync(`${file}.new`, file);
+}
+
+export const readJson = <T>(file: string, otherwise: T): T =>
+	existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : otherwise;
+
+/** Keys in order and one record a line: small differences between two nights. */
+export function writeRecords(file: string, records: Readonly<Record<string, unknown>>): void {
+	const lines = Object.keys(records)
+		.sort()
+		.map((key) => `${JSON.stringify(key)}: ${JSON.stringify(records[key])}`);
+	write(file, lines.length === 0 ? "{}\n" : `{\n${lines.join(",\n")}\n}\n`);
+}
+
+export function writeList(file: string, list: readonly unknown[]): void {
+	write(file, list.length === 0 ? "[]\n" : `[\n${list.map((each) => JSON.stringify(each)).join(",\n")}\n]\n`);
+}
+
+export const hash = (value: unknown): string =>
+	createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
+export const chunks = <T>(list: readonly T[], size: number): T[][] =>
+	Array.from({ length: Math.ceil(list.length / size) }, (_, at) => list.slice(at * size, (at + 1) * size));
+
+/** Runs `work` over `list`, at most `limit` at once, the results in the list's order. */
+export async function pooled<T, R>(list: readonly T[], limit: number, work: (each: T) => Promise<R>): Promise<R[]> {
+	const results: R[] = new Array(list.length);
+	let next = 0;
+	const worker = async () => {
+		for (let at = next++; at < list.length; at = next++) results[at] = await work(list[at]!);
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+	return results;
+}

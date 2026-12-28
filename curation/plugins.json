@@ -1,0 +1,31 @@
+{
+	"originals": {
+		"geminixiang.acp": "geminixiang/pi-roam-plugins",
+		"ian.hc-inbox": "doitian/pi-roam-plugins",
+		"leandro.iroh-link": "argenkiwi/pi-iroh-link",
+		"local.alerts": "jan-bures/pi-roam-plugins",
+		"local.compaction": "jan-bures/pi-roam-plugins",
+		"local.facelift": "Mayhopar/i-need-to-pi",
+		"mitsuhiko.kanbanestrator": "mitsuhiko/pi-kanban-orchestrator",
+		"mobrienv.megacook": "mikeyobrien/megacook",
+		"nexus.piroamstats": "kapdon/pi-roam-stats",
+		"powerpack.tasks": "shariqriazz/pi-roam-power-pack",
+		"ram4.dino": "ram4-dev/dino-ranking",
+		"reta.cloudflare": "reta-ygs/pi-roam-plugins",
+		"rgbkrk.add-to-chat": "rgbkrk/pi-plugins",
+		"rolandk.quote": "rolandkakonyi/pi-roam-annotations",
+		"ruter.agent-profiles": "ruter/pi-roam-plugins",
+		"son.sidebar": "sonlndv/pi-roam-plugins",
+		"superdao.openspec": "T3-Venture-Labs-Limited/pi-roam-plugins",
+		"web-tools": "irfansofyana/my-pi-roam",
+		"xingkaixin.intelligent-ui": "xingkaixin/pi-roam-plugins",
+		"xingkaixin.t3-thread": "xingkaixin/pi-roam-plugins"
+	},
+	"originalPrefixes": {
+		"rcarmo.": "rcarmo/pi-roam-plugins"
+	},
+	"examples": [
+		"dev.roamblocks.starter",
+		"rcarmo.sample"
+	]
+}

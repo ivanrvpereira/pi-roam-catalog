@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: https://github.com https://*.githubusercontent.com https://*.github.io https://github-production-user-asset-6210df.s3.amazonaws.com; style-src 'self' file:; script-src 'self' file:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfafb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171517" media="(prefers-color-scheme: dark)">
+<title>Pi Roam plugins: an unofficial catalogue</title>
+<meta name="description" content="Search the public plugins, themes and projects for Pi Roam, with pictures, install commands and short summaries. Unofficial, updated from GitHub.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pi Roam plugins: an unofficial catalogue">
+<meta property="og:description" content="Search the public plugins, themes and projects for Pi Roam, with pictures, install commands and short summaries.">
+<meta property="og:url" content="https://ivanrvpereira.github.io/pi-roam-catalog/">
+<link rel="canonical" href="https://ivanrvpereira.github.io/pi-roam-catalog/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="data.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#" id="skip">Skip to the plugins</a>
+<div class="layout">
+  <header class="side">
+    <h1><a href="#" id="home">Pi Roam plugins</a></h1>
+    <p id="facts"></p>
+    <details id="about">
+      <summary>Unofficial, and nothing here is reviewed</summary>
+      <p>This list is not by Earendil, the makers of Pi Roam. Being listed does not mean that a plugin was reviewed or is safe: look at its code before you install it.</p>
+      <p>An AI model wrote the categories, summaries and tags from each project’s own text, so they can be wrong. Descriptions and pictures belong to their authors.</p>
+      <p>Is an entry yours, and wrong or unwanted? <a href="https://github.com/ivanrvpereira/pi-roam-catalog/issues/new" target="_blank" rel="noopener noreferrer">Open an issue</a> to have it corrected or removed.</p>
+      <p>Some listings come from <a href="https://github.com/exomoon0/pi-roam-directory" target="_blank" rel="noopener noreferrer">pi-roam-directory</a> by exomoon0 (MIT licence).</p>
+    </details>
+    <button type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail"></button>
+    <nav id="rail" aria-label="Categories"></nav>
+  </header>
+  <main>
+    <form class="tools" id="tools" role="search">
+      <div class="find"><input type="search" id="q" placeholder="Search plugins, tags, authors" aria-label="Search plugins, tags, authors and repositories" autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
+      <div class="filters">
+        <label class="toggle"><input type="checkbox" id="shot"><span>With screenshot</span></label>
+        <select id="since" aria-label="Last update">
+          <option value="">Updated any time</option>
+          <option value="7">Updated in last 7 days</option>
+          <option value="30">Updated in last 30 days</option>
+          <option value="90">Updated in last 90 days</option>
+        </select>
+        <select id="sort" aria-label="Order">
+          <option value="">By category</option>
+          <option value="stars">Most stars</option>
+          <option value="new">Newest</option>
+          <option value="updated">Last updated</option>
+          <option value="name">By name</option>
+        </select>
+      </div>
+    </form>
+    <div id="results" tabindex="-1"></div>
+    <noscript>This page needs JavaScript to show the catalogue.</noscript>
+  </main>
+</div>
+
+<dialog id="entry" aria-labelledby="entry-title">
+  <div class="sheet">
+    <div class="bar">
+      <button type="button" id="prev">Previous</button>
+      <button type="button" id="next">Next</button>
+      <button type="button" id="close">Close</button>
+    </div>
+    <div class="body">
+      <div class="media" id="media"></div>
+      <div class="info" id="info"></div>
+    </div>
+  </div>
+</dialog>
+<div id="said" class="hidden" role="status"></div>
+</body>
+</html>

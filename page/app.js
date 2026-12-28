@@ -1,0 +1,488 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const results = $('results');
+const dialog = $('entry');
+const catalog = window.CATALOG;
+
+const el = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined));
+  return node;
+};
+const outside = (url, props, ...children) => el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', ...props }, ...children);
+const isRemote = (address) => address.startsWith('https://');
+const imagePath = (address) => (isRemote(address) ? address : address.split('/').map(encodeURIComponent).join('/'));
+const addressOf = (image) => imagePath(image.url || image.file);
+const ISSUES = 'https://github.com/ivanrvpereira/pi-roam-catalog/issues/new';
+const count = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const date = (iso) => (iso ? day.format(new Date(iso)) : 'unknown');
+
+const UNSORTED = 'Not sorted yet';
+const slug = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+const words = (value) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const splitCamel = (value) => value.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
+
+const entries = catalog ? catalog.entries : [];
+const byId = new Map();
+const repos = new Map();
+const categories = new Map();
+
+for (const entry of entries) {
+  entry.says = entry.summary || entry.description || 'The author gives no description.';
+  entry.categoryName = entry.category || UNSORTED;
+  entry.slug = slug(entry.categoryName);
+  entry.first = entry.images[0];
+  const named = [entry.title, entry.name, entry.says, entry.tags.join(' '), entry.author, entry.repo, entry.categoryName].join(' ');
+  entry.index = ` ${words(named)} ${words(splitCamel(named))} `;
+  byId.set(entry.id, entry);
+  if (!repos.has(entry.repo)) repos.set(entry.repo, []);
+  repos.get(entry.repo).push(entry);
+  if (!categories.has(entry.slug)) categories.set(entry.slug, { slug: entry.slug, name: entry.categoryName, total: 0 });
+  categories.get(entry.slug).total += 1;
+}
+const isLast = (category) => (category.name === UNSORTED ? 2 : /^other\b/i.test(category.name) ? 1 : 0);
+const categoryList = [...categories.values()].sort((a, b) => isLast(a) - isLast(b) || b.total - a.total || a.name.localeCompare(b.name));
+const largest = Math.max(1, ...categoryList.map((category) => category.total));
+
+const inRepo = (repo) => {
+  const all = repos.get(repo) || [];
+  return count(all.length, ...(all.every((entry) => entry.type === 'plugin') ? ['plugin'] : ['entry', 'entries']));
+};
+
+/* The view is the URL hash. */
+
+const FIELDS = ['c', 'repo', 'q', 'shot', 'since', 'sort', 'e'];
+const SORTS = {
+  stars: (a, b) => b.stars - a.stars || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title),
+  new: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || a.title.localeCompare(b.title),
+  updated: (a, b) => (b.pushedAt || '').localeCompare(a.pushedAt || '') || a.title.localeCompare(b.title),
+  name: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
+};
+
+function readView() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const view = Object.fromEntries(FIELDS.map((field) => [field, params.get(field) || '']));
+  if (!categories.has(view.c)) view.c = '';
+  if (!repos.has(view.repo)) view.repo = '';
+  if (!byId.has(view.e)) view.e = '';
+  if (!(view.sort in SORTS)) view.sort = '';
+  if (!['7', '30', '90'].includes(view.since)) view.since = '';
+  return view;
+}
+function hashOf(view) {
+  const params = new URLSearchParams();
+  for (const field of FIELDS) if (view[field]) params.set(field, view[field]);
+  return `#${params}`;
+}
+const isGrouped = (view) => !view.c && !view.q.trim() && !view.repo && !view.sort;
+const listKey = (view) => hashOf({ ...view, e: '' });
+
+let view = readView();
+let columns = 0;
+let shown = [];
+let drawnKey = null;
+
+function go(change, { replace = false, top = false } = {}) {
+  const next = { ...view, ...change };
+  const state = { opened: next.e ? (replace ? Boolean(history.state && history.state.opened) : true) : false };
+  history[replace ? 'replaceState' : 'pushState'](state, '', hashOf(next));
+  view = next;
+  draw();
+  if (top) window.scrollTo(0, 0);
+}
+function follow() {
+  view = readView();
+  draw(true);
+}
+const navLink = (change, props, ...children) => {
+  const link = el('a', { ...props, href: hashOf({ ...view, e: '', ...change }) }, ...children);
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go({ e: '', ...change }, { top: true });
+  });
+  return link;
+};
+
+/* Lists */
+
+const cards = new Map();
+
+function card(entry) {
+  if (cards.has(entry.id)) return cards.get(entry.id);
+  const link = el('a', { href: hashOf({ e: entry.id }) }, entry.title);
+  link.dir = 'auto';
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go({ e: entry.id });
+  });
+  const meta = el('p', { className: 'meta' });
+  const node = el('li', { className: 'item' }, el('h3', {}, link), el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
+  if (entry.thumb) {
+    const { width, height } = entry.first;
+    const wide = width / height > 2.6;
+    const small = width < 480 || height < 200;
+    const picture = el('img', { loading: 'lazy', decoding: 'async', alt: '', src: imagePath(entry.thumb) });
+    const frame = el('div', { className: wide ? 'shot wide' : small ? 'shot whole' : 'shot' }, picture);
+    if (wide) frame.style.aspectRatio = String(width / height);
+    picture.addEventListener('error', () => {
+      frame.remove();
+      node.classList.remove('pic');
+    });
+    node.classList.add('pic');
+    node.prepend(frame);
+  }
+  const made = { node, meta };
+  cards.set(entry.id, made);
+  return made;
+}
+
+function metaOf(entry, sort) {
+  const shared = repos.get(entry.repo).length > 1;
+  const stars = el('span', {}, el('span', { ariaHidden: 'true' }, '★ '), el('span', { className: 'hidden' }, 'Stars: '), entry.stars.toLocaleString('en'), shared ? ` for ${inRepo(entry.repo)}` : '');
+  const parts = [entry.author, stars];
+  if (sort === 'new') parts.unshift(`Created ${date(entry.createdAt)}`);
+  if (sort === 'updated') parts.unshift(`Updated ${date(entry.pushedAt)}`);
+  if (entry.archived) parts.unshift('Archived');
+  if (entry.type === 'project') parts.unshift('Project, not a plugin');
+  return parts.flatMap((part, index) => (index ? [' · ', part] : [part]));
+}
+
+function cardNow(entry) {
+  const { node, meta } = card(entry);
+  meta.replaceChildren(...metaOf(entry, view.sort));
+  return node;
+}
+const grid = (list) => el('ul', { className: 'grid' }, ...list.map(cardNow));
+
+const FIRST = 80;
+const BATCH = 250;
+let filling = 0;
+
+function fillLater(list, node, from) {
+  filling = setTimeout(() => {
+    node.append(...list.slice(from, from + BATCH).map(cardNow));
+    if (from + BATCH < list.length) fillLater(list, node, from + BATCH);
+  }, 30);
+}
+function longGrid(list, atOnce) {
+  if (atOnce) return grid(list);
+  const node = grid(list.slice(0, FIRST));
+  if (list.length > FIRST) fillLater(list, node, FIRST);
+  return node;
+}
+
+function onePerRepoFirst(list) {
+  const seen = new Set();
+  const first = list.filter((entry) => !seen.has(entry.repo) && seen.add(entry.repo));
+  return [...first, ...list.filter((entry) => !first.includes(entry))];
+}
+
+function preview(list) {
+  const units = 2 * Math.max(columns, 2);
+  const pictures = onePerRepoFirst(list.filter((entry) => entry.thumb));
+  const texts = onePerRepoFirst(list.filter((entry) => !entry.thumb));
+  let p = Math.min(pictures.length, texts.length ? Math.max(1, columns - 1) : units / 2);
+  const t = Math.min(texts.length, units - 2 * p);
+  p = Math.min(pictures.length, Math.floor((units - t) / 2));
+  return [...pictures.slice(0, p), ...texts.slice(0, t)];
+}
+
+function matches(entry, terms, since) {
+  if (view.shot && !entry.thumb) return false;
+  if (view.repo && entry.repo !== view.repo) return false;
+  if (since && !(entry.pushedAt >= since)) return false;
+  return terms.every((term) => entry.index.includes(/^[a-z0-9]+$/.test(term) ? ` ${term}` : term));
+}
+
+function drawRail(counts, total) {
+  const row = (change, name, n, className, share) => {
+    const link = navLink(change, { className }, el('span', {}, name), el('span', { className: 'n' }, n.toLocaleString('en')));
+    if (view.c === change.c) link.setAttribute('aria-current', 'page');
+    link.style.setProperty('--share', share);
+    return link;
+  };
+  $('rail').replaceChildren(
+    row({ c: '' }, 'All categories', total, 'all', 0),
+    ...categoryList.map((category) => {
+      const n = counts.get(category.slug) || 0;
+      return row({ c: category.slug }, category.name, n, n ? '' : 'none', n / largest);
+    }),
+  );
+  $('rail-toggle').textContent = view.c ? categories.get(view.c).name : `All ${count(categoryList.length, 'category', 'categories')}`;
+  $('rail-toggle').setAttribute('aria-expanded', 'false');
+}
+
+const clearButton = () => {
+  const button = el('button', { type: 'button', className: 'clear' }, 'Clear search and filters');
+  button.addEventListener('click', () => go({ q: '', shot: '', since: '', repo: '' }, { top: true }));
+  return button;
+};
+
+function drawList(atOnce) {
+  clearTimeout(filling);
+  const terms = words(view.q).split(' ').filter(Boolean);
+  const since = view.since && new Date(Date.parse(catalog.asOf) - view.since * 864e5).toISOString();
+  const found = entries.filter((entry) => matches(entry, terms, since));
+  found.sort(SORTS[view.sort || 'stars']);
+  const counts = new Map();
+  for (const entry of found) counts.set(entry.slug, (counts.get(entry.slug) || 0) + 1);
+  drawRail(counts, found.length);
+
+  const grouped = isGrouped(view);
+  const filtered = view.q || view.shot || view.since || view.repo;
+  shown = view.c ? found.filter((entry) => entry.slug === view.c) : found;
+  $('sort').options[0].hidden = !(grouped || (!view.c && !view.q && !view.repo));
+  $('sort').value = grouped ? '' : view.sort || 'stars';
+  $('since').value = view.since;
+  $('shot').checked = Boolean(view.shot);
+  if (document.activeElement !== $('q') || words($('q').value) !== words(view.q)) $('q').value = view.q;
+
+  const name = view.c ? categories.get(view.c).name : view.repo ? view.repo : view.q ? `“${view.q.trim()}”` : 'All plugins';
+  const head = el('div', { className: 'head' }, el('h2', { dir: 'auto' }, name));
+  const about = [count(shown.length, 'entry', 'entries')];
+  if (view.q.trim() && (view.c || view.repo)) about.push(`for “${view.q.trim()}”`);
+  if (view.c && view.repo) about.push(`in ${view.repo}`);
+  if (view.repo && !view.c) about.push(`from one repository with ${count(repos.get(view.repo)[0].stars, 'star')} in total`);
+  head.append(el('p', {}, about.join(' ')));
+  if (filtered) head.append(clearButton());
+
+  if (!shown.length) {
+    results.replaceChildren(head, el('p', { className: 'empty' }, 'Nothing matches. Try fewer words, another category or fewer filters.'));
+  } else if (grouped) {
+    const groups = categoryList.filter((category) => counts.has(category.slug)).map((category) => {
+      const all = found.filter((entry) => entry.slug === category.slug);
+      const some = preview(all);
+      const link = { c: category.slug };
+      const title = el('div', { className: 'head' }, el('h2', {}, navLink(link, {}, category.name)));
+      title.append(some.length < all.length ? navLink(link, { className: 'more' }, `See all ${all.length.toLocaleString('en')}`) : el('p', {}, count(all.length, 'entry', 'entries')));
+      return el('section', { className: 'group' }, title, grid(some));
+    });
+    results.replaceChildren(...(filtered ? [head] : []), ...groups);
+  } else {
+    results.replaceChildren(head, longGrid(shown, atOnce));
+  }
+  $('said').textContent = count(shown.length, 'entry', 'entries');
+}
+
+function draw(atOnce = false) {
+  const key = listKey(view);
+  if (key !== drawnKey) {
+    drawnKey = key;
+    drawList(atOnce);
+  }
+  drawEntry();
+  document.title = view.e ? `${byId.get(view.e).title} · Pi Roam plugins` : view.c ? `${categories.get(view.c).name} · Pi Roam plugins` : 'Pi Roam plugins';
+}
+
+/* One entry */
+
+let drawnEntry = null;
+
+function neighbours(entry) {
+  const list = isGrouped(view) ? shown.filter((other) => other.slug === entry.slug) : shown;
+  const at = list.indexOf(entry);
+  return at < 0 ? [] : [list[at - 1], list[at + 1]];
+}
+
+function drawMedia(entry) {
+  const media = $('media');
+  media.hidden = !entry.images.length;
+  if (!entry.images.length) return media.replaceChildren();
+  const stage = el('div', { className: 'stage' });
+  const views = entry.images.map((image, index) => {
+    const button = el('button', { type: 'button', ariaLabel: `Image ${index + 1} of ${entry.images.length}` }, el('img', { alt: '', loading: 'lazy', decoding: 'async', src: image.file && image === entry.first ? imagePath(entry.thumb) : addressOf(image) }));
+    button.addEventListener('click', () => show(index));
+    return button;
+  });
+  const leaveOut = (image) => {
+    entry.images = entry.images.filter((other) => other !== image);
+    if (drawnEntry !== entry) return;
+    dialog.classList.toggle('text', !entry.images.length);
+    drawMedia(entry);
+  };
+  const show = (index) => {
+    const image = entry.images[index];
+    const picture = el('img', { alt: image.alt || `Screenshot of ${entry.title}`, decoding: 'async' });
+    if (image.width && image.height) Object.assign(picture, { width: image.width, height: image.height });
+    picture.src = addressOf(image);
+    picture.addEventListener('error', () => leaveOut(image));
+    stage.className = image.height > image.width * 1.4 ? 'stage tall' : 'stage';
+    stage.replaceChildren(outside(addressOf(image), { title: 'Open the image in a new tab' }, picture));
+    stage.scrollTop = 0;
+    views.forEach((button, at) => { button.ariaPressed = String(at === index); });
+  };
+  show(0);
+  media.replaceChildren(stage, ...(views.length > 1 ? [el('div', { className: 'views' }, ...views)] : []));
+}
+
+async function copy(text, button) {
+  let done = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    done = true;
+  } catch {
+    const area = el('textarea', { value: text, className: 'hidden' });
+    button.after(area);
+    area.select();
+    done = document.execCommand('copy');
+    area.remove();
+    button.focus();
+  }
+  button.textContent = done ? 'Copied' : 'Not copied';
+  setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+}
+
+function drawInfo(entry) {
+  const siblings = repos.get(entry.repo);
+  const parts = [
+    el('h2', { id: 'entry-title', dir: 'auto', tabIndex: -1, autofocus: true }, entry.title),
+    el('p', { className: 'by' }, 'By ', outside(`https://github.com/${encodeURIComponent(entry.author)}`, {}, entry.author), ' in ', navLink({ c: entry.slug, q: '', shot: '', since: '', repo: '' }, {}, entry.categoryName)),
+    el('p', { className: 'summary', dir: 'auto' }, entry.says),
+  ];
+  if (entry.tags.length) parts.push(el('ul', { className: 'tags', ariaLabel: 'Tags' }, ...entry.tags.map((tag) => el('li', {}, navLink({ q: tag, c: '', repo: '', shot: '', since: '' }, {}, tag)))));
+  parts.push(outside(entry.url, { className: 'open' }, 'Open on GitHub'));
+
+  if (entry.install) {
+    const button = el('button', { type: 'button', className: 'copy', ariaLabel: 'Copy the install command' }, 'Copy');
+    button.addEventListener('click', () => copy(entry.install, button));
+    parts.push(el('h3', {}, 'Install'), el('div', { className: 'install' }, el('pre', {}, entry.install), button));
+  }
+  if (entry.description && entry.summary && entry.description !== entry.summary) {
+    parts.push(el('h3', {}, 'The author’s description'), el('p', { className: 'theirs', dir: 'auto' }, entry.description));
+  }
+
+  const facts = el('dl');
+  const fact = (name, ...value) => facts.append(el('dt', {}, name), el('dd', {}, ...value));
+  if (entry.type === 'project') fact('Kind', 'Project, not a plugin');
+  if (entry.archived) fact('Status', 'Archived by its author');
+  fact('Repository', outside(`https://github.com/${entry.repo}`, {}, entry.repo));
+  if (entry.path) fact('Folder', entry.path);
+  fact('Stars', entry.stars.toLocaleString('en'), ...(siblings.length > 1
+    ? [', shared by the ', navLink({ repo: entry.repo, c: '', q: '', shot: '', since: '' }, {}, inRepo(entry.repo)), ' in this repository']
+    : []));
+  fact('Created', date(entry.createdAt));
+  fact('Updated', date(entry.pushedAt));
+  fact('Licence', entry.license && entry.license !== 'NOASSERTION' ? entry.license : 'None stated');
+  if (entry.version) fact('Version', entry.version);
+  if (entry.piVersion) fact('Needs Pi', entry.piVersion);
+  parts.push(facts);
+  const report = new URLSearchParams({ title: `Entry: ${entry.id}` });
+  parts.push(el('p', { className: 'report' }, 'Wrong, or yours and unwanted? ', outside(`${ISSUES}?${report}`, {}, 'Open an issue'), '.'));
+  $('info').replaceChildren(...parts);
+  $('info').scrollTop = 0;
+}
+
+function drawEntry() {
+  if (!view.e) {
+    drawnEntry = null;
+    if (dialog.open) dialog.close();
+    return;
+  }
+  const entry = byId.get(view.e);
+  const [before, after] = neighbours(entry);
+  for (const [button, other] of [[$('prev'), before], [$('next'), after]]) {
+    button.disabled = !other;
+    button.onclick = () => other && go({ e: other.id }, { replace: true });
+  }
+  if (drawnEntry !== entry) {
+    drawnEntry = entry;
+    dialog.classList.toggle('text', !entry.images.length);
+    drawMedia(entry);
+    drawInfo(entry);
+    dialog.querySelector('.body').scrollTop = 0;
+  }
+  if (!dialog.open) dialog.showModal();
+  if (!dialog.contains(document.activeElement) || document.activeElement.disabled) $('entry-title').focus({ preventScroll: true });
+}
+
+function leaveEntry() {
+  if (!view.e) return;
+  if (history.state && history.state.opened) history.back();
+  else go({ e: '' }, { replace: true });
+}
+
+dialog.addEventListener('close', leaveEntry);
+dialog.addEventListener('click', (event) => { if (event.target === dialog) leaveEntry(); });
+$('close').addEventListener('click', leaveEntry);
+
+/* Controls */
+
+let typing = 0;
+$('q').addEventListener('input', () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    const q = $('q').value;
+    const starts = Boolean(q.trim()) !== Boolean(view.q.trim());
+    go({ q }, { replace: !starts, top: true });
+  }, 120);
+});
+$('tools').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('q').blur();
+});
+$('shot').addEventListener('change', (event) => go({ shot: event.target.checked ? '1' : '' }, { top: true }));
+$('since').addEventListener('change', (event) => go({ since: event.target.value }, { top: true }));
+$('sort').addEventListener('change', (event) => {
+  const usual = event.target.value === 'stars' && (view.c || view.q || view.repo);
+  go({ sort: usual ? '' : event.target.value }, { top: true });
+});
+$('rail-toggle').addEventListener('click', (event) => {
+  const open = event.currentTarget.getAttribute('aria-expanded') === 'true';
+  event.currentTarget.setAttribute('aria-expanded', String(!open));
+});
+$('home').addEventListener('click', (event) => {
+  event.preventDefault();
+  go(Object.fromEntries(FIELDS.map((field) => [field, ''])), { top: true });
+});
+$('skip').addEventListener('click', (event) => {
+  event.preventDefault();
+  results.focus();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (dialog.open) {
+    if (event.key === 'ArrowLeft') $('prev').click();
+    if (event.key === 'ArrowRight') $('next').click();
+  } else if (event.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+    event.preventDefault();
+    $('q').focus();
+    $('q').select();
+  }
+});
+window.addEventListener('popstate', follow);
+window.addEventListener('hashchange', follow);
+
+/* Start */
+
+function fit() {
+  const style = getComputedStyle(results);
+  const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap'));
+  const next = Math.max(1, Math.floor((parseFloat(style.width) + gap) / (270 + gap)));
+  if (next === columns) return false;
+  columns = next;
+  results.style.setProperty('--cols', columns);
+  results.classList.toggle('one', columns === 1);
+  return true;
+}
+
+if (catalog) {
+  const plugins = entries.filter((entry) => entry.type === 'plugin').length;
+  const projects = entries.length - plugins;
+  const pictured = entries.filter((entry) => entry.thumb).length;
+  $('facts').textContent = `${count(plugins, 'plugin')}${projects ? ` and ${count(projects, 'other project')}` : ''} from ${count(repos.size, 'repository', 'repositories')}. ${pictured.toLocaleString('en')} with a screenshot. Updated ${date(catalog.asOf)}.`;
+  fit();
+  draw(true);
+  new ResizeObserver(() => {
+    if (fit() && isGrouped(view)) drawList(true);
+  }).observe(results);
+} else {
+  results.replaceChildren(el('p', { className: 'empty' }, 'The catalogue could not be loaded. Reload the page to try again.'));
+}
