@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /** The working copy: a clone of the catalogue's repository, with the page (`site`) and the cache (`work`) beside it. */
 export type Folder = {
@@ -9,11 +9,14 @@ export type Folder = {
 	readonly work: (...path: string[]) => string;
 };
 
-export const folderAt = (root: string): Folder => ({
-	root,
-	site: (...path) => join(root, "site", ...path),
-	work: (...path) => join(root, "work", ...path),
-});
+export function folderAt(path: string): Folder {
+	const root = resolve(path);
+	return {
+		root,
+		site: (...inside) => join(root, "site", ...inside),
+		work: (...inside) => join(root, "work", ...inside),
+	};
+}
 
 export function write(file: string, content: string | Uint8Array): void {
 	mkdirSync(dirname(file), { recursive: true });
