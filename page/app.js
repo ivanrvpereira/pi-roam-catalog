@@ -27,33 +27,33 @@ const date = (iso) => (iso ? day.format(new Date(iso)) : 'unknown');
 const UNSORTED = 'Not sorted yet';
 const slug = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
-const entries = catalog ? catalog.entries : [];
+const picked = (catalog && catalog.featured) || [];
+/** Among them those that stand for a whole repository, whose id is the repository's name. */
+const entries = catalog ? [...catalog.entries, ...picked.filter((one) => typeof one !== 'string')] : [];
+const isWhole = (entry) => entry.id === entry.repo;
 const byId = new Map();
 const repos = new Map();
 const categories = new Map();
 
-function know(entry) {
+for (const entry of entries) {
   entry.says = entry.summary || entry.description || 'The author gives no description.';
   entry.categoryName = entry.category || UNSORTED;
   entry.slug = slug(entry.categoryName);
   entry.first = entry.images[0];
   byId.set(entry.id, entry);
-}
-for (const entry of entries) {
-  know(entry);
   if (!repos.has(entry.repo)) repos.set(entry.repo, []);
-  repos.get(entry.repo).push(entry);
+  if (!isWhole(entry)) repos.get(entry.repo).push(entry);
   if (!categories.has(entry.slug)) categories.set(entry.slug, { slug: entry.slug, name: entry.categoryName, total: 0 });
   categories.get(entry.slug).total += 1;
 }
-/** Picked by hand, in that order: listed plugins by their id, and entries that stand for a whole repository. */
-const featured = ((catalog && catalog.featured) || []).flatMap((one) => {
-  if (typeof one !== 'string') know(one);
-  return byId.get(typeof one === 'string' ? one : one.id) || [];
-});
+/** Picked by hand, in that order. They are in this category beside their own. */
+const FEATURED = 'featured';
+const featured = picked.flatMap((one) => byId.get(typeof one === 'string' ? one : one.id) || []);
+const isIn = (entry, category) => (category === FEATURED ? featured.includes(entry) : entry.slug === category);
 const search = searchIn(entries);
 const isLast = (category) => (category.name === UNSORTED ? 2 : /^other\b/i.test(category.name) ? 1 : 0);
 const categoryList = [...categories.values()].sort((a, b) => isLast(a) - isLast(b) || b.total - a.total || a.name.localeCompare(b.name));
+if (featured.length) categories.set(FEATURED, { slug: FEATURED, name: 'Featured', total: featured.length });
 const largest = Math.max(1, ...categoryList.map((category) => category.total));
 
 const inRepo = (repo) => {
@@ -72,7 +72,7 @@ const SORTS = {
   name: sortedBy((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })),
 };
 const isSearch = (view) => Boolean(words(view.q));
-const sortOf = (view) => view.sort || (isSearch(view) ? 'best' : 'stars');
+const sortOf = (view) => view.sort || (isSearch(view) ? 'best' : view.c === FEATURED ? 'picked' : 'stars');
 
 function readView() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -138,7 +138,8 @@ function card(entry) {
   if (cards.has(entry.id)) return cards.get(entry.id);
   const link = entryLink(entry);
   const meta = el('p', { className: 'meta' });
-  const node = el('li', { className: 'item' }, el('h3', {}, link), el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
+  const badge = featured.includes(entry) ? el('span', { className: 'badge' }, 'Featured') : null;
+  const node = el('li', { className: 'item' }, el('h3', {}, link), badge, el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
   if (entry.thumb) {
     const { width, height } = entry.first;
     const wide = width / height > 2.6;
@@ -159,7 +160,7 @@ function card(entry) {
 }
 
 function metaOf(entry, sort) {
-  const shared = entry.id !== entry.repo && repos.get(entry.repo).length > 1;
+  const shared = !isWhole(entry) && repos.get(entry.repo).length > 1;
   const stars = el('span', {}, el('span', { ariaHidden: 'true' }, '★ '), el('span', { className: 'hidden' }, 'Stars: '), entry.stars.toLocaleString('en'), shared ? ` for ${inRepo(entry.repo)}` : '');
   const parts = [entry.author, stars];
   if (sort === 'new') parts.unshift(`Created ${date(entry.createdAt)}`);
@@ -288,13 +289,13 @@ function shelfNow() {
     paint();
     drawArrows();
   }).observe(wall);
-  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, el('h2', {}, 'Featured'), arrows), wall);
+  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, el('h2', {}, navLink({ c: FEATURED }, {}, 'Featured')), arrows), wall);
   return shelf;
 }
 
 function passes(entry, since) {
   if (view.shot && !entry.thumb) return false;
-  if (view.repo && entry.repo !== view.repo) return false;
+  if (view.repo && (entry.repo !== view.repo || isWhole(entry))) return false;
   return !since || entry.pushedAt >= since;
 }
 
@@ -302,6 +303,7 @@ function passes(entry, since) {
 function inOrder(list) {
   const sort = sortOf(view);
   if (sort === 'best') return list;
+  if (sort === 'picked') return featured.filter((entry) => list.includes(entry));
   const sorted = SORTS[sort](list);
   return sort === 'stars' && !isSearch(view) && !view.repo ? takeTurns(sorted) : sorted;
 }
@@ -315,6 +317,7 @@ function drawRail(counts, total) {
   };
   $('rail').replaceChildren(
     row({ c: '' }, 'All categories', total, 'all', 0),
+    ...(featured.length ? [row({ c: FEATURED }, 'Featured', counts.get(FEATURED) || 0, 'all', 0)] : []),
     ...categoryList.map((category) => {
       const n = counts.get(category.slug) || 0;
       return row({ c: category.slug }, category.name, n, n ? '' : 'none', n / largest);
@@ -342,18 +345,21 @@ function drawList(atOnce) {
   const found = search(view.q).filter((entry) => passes(entry, since));
   const counts = new Map();
   for (const entry of found) counts.set(entry.slug, (counts.get(entry.slug) || 0) + 1);
+  counts.set(FEATURED, found.filter((entry) => isIn(entry, FEATURED)).length);
   drawRail(counts, found.length);
 
   const grouped = isGrouped(view);
   const filtered = view.q || view.shot || view.since || view.repo;
-  shown = grouped ? found : inOrder(view.c ? found.filter((entry) => entry.slug === view.c) : found);
+  shown = grouped ? found : inOrder(view.c ? found.filter((entry) => isIn(entry, view.c)) : found);
   offer('', !view.c && !view.q && !view.repo);
   offer('best', isSearch(view));
+  offer('picked', view.c === FEATURED && !isSearch(view));
   $('sort').value = grouped ? '' : sortOf(view);
   $('since').value = view.since;
   $('shot').checked = Boolean(view.shot);
   if (document.activeElement !== $('q') || words($('q').value) !== words(view.q)) $('q').value = view.q;
 
+  results.classList.toggle('picks', view.c === FEATURED);
   const name = view.c ? categories.get(view.c).name : view.repo ? view.repo : view.q ? `“${view.q.trim()}”` : 'All plugins';
   const head = el('div', { className: 'head' }, el('h2', { dir: 'auto' }, name));
   const about = [count(shown.length, 'entry', 'entries')];
@@ -448,7 +454,7 @@ function drawInfo(entry) {
   const siblings = repos.get(entry.repo);
   const parts = [
     el('h2', { id: 'entry-title', dir: 'auto', tabIndex: -1, autofocus: true }, entry.title),
-    el('p', { className: 'by' }, 'By ', outside(`https://github.com/${encodeURIComponent(entry.author)}`, {}, entry.author), ' in ', navLink({ c: entry.slug, q: '', shot: '', since: '', repo: '' }, {}, entry.categoryName)),
+    el('p', { className: 'by' }, 'By ', outside(`https://github.com/${encodeURIComponent(entry.author)}`, {}, entry.author), ' in ', navLink({ c: entry.slug, q: '', shot: '', since: '', repo: '' }, {}, entry.categoryName), ...(featured.includes(entry) ? [' and ', navLink({ c: FEATURED, q: '', shot: '', since: '', repo: '' }, {}, 'Featured')] : [])),
     el('p', { className: 'summary', dir: 'auto' }, entry.says),
   ];
   if (entry.tags.length) parts.push(el('ul', { className: 'tags', ariaLabel: 'Tags' }, ...entry.tags.map((tag) => el('li', {}, navLink({ q: tag, c: '', repo: '', shot: '', since: '' }, {}, tag)))));
@@ -580,7 +586,7 @@ function openAsk(title, about, prompt, readsData) {
 $('ask-open').addEventListener('click', () => openAsk(
   'Ask an agent what fits you',
   'Paste this into an agent that can read your workspace. It looks at how you work, searches this catalogue and suggests up to five plugins. It is told to install nothing.',
-  promptFor(categories.get(view.c)),
+  promptFor(view.c === FEATURED ? undefined : categories.get(view.c)),
   true,
 ));
 $('ask-close').addEventListener('click', () => ask.close());

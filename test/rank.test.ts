@@ -226,6 +226,11 @@ describe("a list without a search", () => {
 		assert.deepEqual(titles(takeTurns(entries)), ["A1", "B1", "C1", "A2", "B2", "A3"]);
 	});
 
+	it("puts what stands for a whole repository before the plugins in it", () => {
+		const whole = { ...entry("Suite", { repo: "ann/a", stars: 9 }), id: "ann/a" };
+		assert.deepEqual(titles(byStars([...of("ann/a", 9, "A1", "A2"), whole])), ["Suite", "A1", "A2"]);
+	});
+
 	it("loses nothing of the real catalogue, and shows no repository twice before each was there", () => {
 		const list = takeTurns(byStars(real));
 		assert.deepEqual(new Set(list), new Set(real));

@@ -88,6 +88,7 @@ h1 a { text-decoration: none; }
 #rail a[aria-current]::after { background: var(--accent); }
 #rail a.none { color: var(--soft); }
 #rail a.all { margin-bottom: 8px; }
+#rail a.all:has(+ .all) { margin-bottom: 0; }
 #rail a.all::before, #rail a.all::after { display: none; }
 #rail .n { color: var(--soft); font-variant-numeric: tabular-nums; }
 #rail a[aria-current] .n { color: inherit; }
@@ -165,6 +166,15 @@ main { min-width: 0; padding: 0 var(--edge) 80px; }
   overflow: hidden; overflow-wrap: anywhere;
 }
 .item.pic .say { -webkit-line-clamp: 2; }
+.badge {
+  position: absolute; top: 11px; right: 0;
+  padding: 0 8px; border-radius: 3px;
+  background: var(--accent); color: var(--on-accent);
+  font-size: 12px; font-weight: 600; line-height: 20px;
+}
+#results:not(.picks) .item:has(.badge):not(.pic) h3 { padding-right: 84px; }
+.picks .badge { display: none; }
+.item.pic .badge { top: 10px; right: auto; left: 10px; }
 .item .meta {
   margin-top: 5px;
   color: var(--soft); font-size: 13px; line-height: 18px;
@@ -192,6 +202,8 @@ main { min-width: 0; padding: 0 var(--edge) 80px; }
 .shelf { margin: 0 calc(var(--edge) * -1); background: var(--panel); border-bottom: 1px solid var(--line); }
 .shelf + .group { margin-top: 10px; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px var(--edge); }
+.top h2 a { text-decoration: none; }
+.top h2 a:hover { color: var(--accent); }
 .top h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 600; line-height: 1.12; letter-spacing: -.025em; }
 .arrows { flex: none; display: flex; gap: 8px; }
 .arrows button { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised); font-size: 18px; }

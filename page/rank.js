@@ -7,7 +7,9 @@
   const splitCamel = (value) => value.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
   const padded = (value) => ` ${words(value)} `;
 
-  const byStars = (entries) => [...entries].sort((a, b) => b.stars - a.stars || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title));
+  /** Whether it stands for a whole repository: it comes before the plugins in it. */
+  const isWhole = (entry) => entry.id === entry.repo;
+  const byStars = (entries) => [...entries].sort((a, b) => b.stars - a.stars || a.repo.localeCompare(b.repo) || isWhole(b) - isWhole(a) || a.title.localeCompare(b.title));
 
   /** The first entry of each repository, then the second of each, and so on. */
   function takeTurns(entries) {

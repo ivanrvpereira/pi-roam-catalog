@@ -48,7 +48,7 @@ The page and its data are on the `gh-pages` branch, always as one commit, so rep
 
 A search shows the best match first: the exact title, then words in the title, the tags, the names of author and repository, and the summary. Whole words come before beginnings of words, singular and plural are the same, and stars only break ties. Without a search, entries go by the stars of their repository, and repositories take turns, so none fills a list.
 
-The featured plugins at the top are in the order a person gave them, and don't show again in the short lists of the categories below. A search or filter hides them.
+The featured plugins at the top are in the order a person gave them, and don't show again in the short lists of the categories below. A search or filter hides that row. Each is in the category Featured beside its own, and has a badge in lists and searches.
 
 ## Decisions made by hand
 
