@@ -66,9 +66,10 @@ export type Report = Static<typeof Report>;
 
 /**
  * How a run ended: the page is online (`published`) or was already (`same`), it passed its checks and waits for the
- * owner (`ready`), the checks refused it (`refused`), or it didn't get that far (`failed`).
+ * owner (`ready`), the checks refused it (`refused`), it didn't get that far (`failed`), or the owner stopped it
+ * (`stopped`).
  */
-export const Outcome = oneOf("published", "same", "ready", "refused", "failed");
+export const Outcome = oneOf("published", "same", "ready", "refused", "failed", "stopped");
 export const LastRun = obj({
 	startedAt: EpochMs,
 	endedAt: EpochMs,
@@ -102,7 +103,7 @@ export const ToolsFound = obj({ missing: arr(str()), signedIn: bool() });
 
 /** The catalogue as the Pi's owner sees and steers it. */
 export const Catalog = catalogPlugin.remote("catalog", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -118,6 +119,8 @@ export const Catalog = catalogPlugin.remote("catalog", {
 	},
 	methods: {
 		runNow: method(),
+		/** Ends the run at work for good: a restart doesn't take it up again. */
+		stop: method(),
 		/** Puts the page of the last run online, if it passed its checks and hasn't changed since. */
 		publishNow: method(),
 		setPaused: method(obj({ paused: bool() })),

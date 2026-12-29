@@ -31,6 +31,8 @@ The plugin has its own clock and needs no session and no open page. A run that a
 
 While a run is at work the plugin shows its stages, how much of the present one is done, how long ago it last said anything, the model it began with, and problems as they come up. A search of GitHub takes over ten minutes because of GitHub's limits.
 
+**Stop** ends the run at work, and a restart doesn't take it up again. **Run now** within 12 hours goes on where it stopped. The daily runs go on as set; **Pause** holds those back.
+
 **Log** shows the last 200 lines. The whole log of the last run is `work/run.log` in the working copy; `tail -F` follows it. A run that goes on after it was cut off adds to it, a new one begins it anew. Lines that look like they hold a credential are left out.
 
 ## The model

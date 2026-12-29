@@ -24,18 +24,7 @@ import { Problem } from "../collect/problem.ts";
 import { lookAtTools, runProgram } from "../collect/run.ts";
 import { type Change, folderAt, type Progress, type Result, toolsFor, updaterAt } from "../collect/update.ts";
 import { messages } from "../messages.ts";
-import {
-	Fact,
-	LastRun,
-	LogLine,
-	type Names,
-	Outcome,
-	Report,
-	Running,
-	Settings,
-	SettingsChange,
-	ToolsFound,
-} from "../own.ts";
+import { Fact, LastRun, LogLine, type Names, Report, Running, Settings, SettingsChange, ToolsFound } from "../own.ts";
 import { catalogPlugin } from "../plugin.ts";
 import { modelAskers } from "./model.ts";
 import { due, isTimeZone, nextMoment } from "./schedule.ts";
@@ -55,9 +44,12 @@ const KEPT = {
 	handled: EpochMs,
 	last: nullable(LastRun),
 };
+const KeptValue = obj(KEPT);
 const Kept = catalogPlugin.document("kept", {
-	schema: obj(KEPT),
-	version: 1,
+	schema: KeptValue,
+	version: 2,
+	// Version 1 knew no stopped runs, and is the same otherwise.
+	migrate: (old) => old as Static<typeof KeptValue>,
 	persist: true,
 	checkpointWhen: () => true,
 	initial: () => ({
@@ -75,7 +67,9 @@ const Kept = catalogPlugin.document("kept", {
 	}),
 });
 
-const RunResult = obj({ outcome: Outcome, problem: nullable(Fact), report: nullable(Report) });
+/** What a run itself can end with. A stored run is taken up again only while this stays as it is. */
+const RunOutcome = oneOf("published", "same", "ready", "refused", "failed");
+const RunResult = obj({ outcome: RunOutcome, problem: nullable(Fact), report: nullable(Report) });
 type RunResult = Static<typeof RunResult>;
 
 /** A run that a restart cut off goes on at the next start. */
@@ -95,7 +89,7 @@ const RunJob = catalogPlugin.job("run", {
 });
 
 export const CatalogKeeper = catalogPlugin.local("keeper", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		...KEPT,
@@ -106,6 +100,7 @@ export const CatalogKeeper = catalogPlugin.local("keeper", {
 		/** Starts the daily run if it is due. */
 		tick: method(),
 		runNow: method(),
+		stop: method(),
 		publishNow: method(),
 		setPaused: method(obj({ paused: bool() })),
 		change: method(SettingsChange),
@@ -124,9 +119,12 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 		const live = self.writable<Live | null>(null);
 		const log = self.writable<LogLine[]>([]);
 		const askers = modelAskers(self);
+		/** Whether the owner stops the run at work; a restart only cuts it off. */
+		let isStopping = false;
 
 		const runs = self.job(RunJob, {
 			run: async ({ does, by }, ctx): Promise<RunResult> => {
+				isStopping = false;
 				const { settings, last } = kept.value;
 				const signal = ctx.abortSignal;
 				const { model, repo, folder } = settings;
@@ -207,6 +205,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 						report,
 					});
 				} catch (error) {
+					if (isStopping) say("run: stopped");
 					signal?.throwIfAborted();
 					if (!(error instanceof Problem)) reportError("catalog: a run", error, ctx);
 					const about = error instanceof Error ? error.message.slice(0, 300) : "";
@@ -215,7 +214,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 					return ended({ outcome: "failed", problem, report });
 				} finally {
 					clearTimeout(timer);
-					if (signal?.aborted !== true) {
+					if (signal?.aborted !== true || isStopping) {
 						log.set(lines as LogLine[]);
 						live.set(null);
 					}
@@ -226,7 +225,9 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				const ended =
 					outcome.kind === "done"
 						? outcome.result
-						: { outcome: "failed" as const, problem: { kind: "cut-off", about: "" }, report: null };
+						: outcome.error.kind === "aborted" && outcome.error.reason === "abort"
+							? { outcome: "stopped" as const, problem: null, report: null }
+							: { outcome: "failed" as const, problem: { kind: "cut-off", about: "" }, report: null };
 				(await tx.draft(kept)).last = { by, startedAt, endedAt: Date.now() as EpochMs, ...ended };
 			},
 		});
@@ -268,6 +269,13 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			},
 			runNow: (ctx) => start("update", ctx),
+			stop: async (ctx) => {
+				const [run] = runs.running.value;
+				if (run === undefined) return null;
+				isStopping = true;
+				await runs.abort(run.id, ctx);
+				return null;
+			},
 			publishNow: (ctx) => start("publish", ctx),
 			setPaused: async ({ paused }, ctx) => {
 				await kept.change((draft) => {

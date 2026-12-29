@@ -29,6 +29,7 @@ function Loaded({ held }: { readonly held: HeldCatalog }) {
 	const { t, moment, stage } = useWords();
 	const { settings, paused, running, last, next, tools } = held.data;
 	const run = useAction(held);
+	const stop = useAction(held);
 	const pause = useAction(held);
 	const look = useAction(held);
 	const lookOnce = useEffectEvent(
@@ -57,16 +58,26 @@ function Loaded({ held }: { readonly held: HeldCatalog }) {
 				>
 					{paused ? t("resume") : t("pause")}
 				</Button>
-				<Button
-					disabled={settings.repo === ""}
-					hierarchy="primary"
-					onClick={() => void run.run((ctx) => held.plain.runNow(ctx))}
-					pending={running !== null || run.pending}
-				>
-					{t("runNow")}
-				</Button>
+				{running === null ? (
+					<Button
+						disabled={settings.repo === ""}
+						hierarchy="primary"
+						onClick={() => void run.run((ctx) => held.plain.runNow(ctx))}
+						pending={run.pending}
+					>
+						{t("runNow")}
+					</Button>
+				) : (
+					<Button
+						hierarchy="primary"
+						onClick={() => void stop.run((ctx) => held.plain.stop(ctx))}
+						pending={stop.pending}
+					>
+						{t("stop")}
+					</Button>
+				)}
 			</header>
-			<ErrorLine text={run.error ?? pause.error ?? look.error} />
+			<ErrorLine text={run.error ?? stop.error ?? pause.error ?? look.error} />
 			{tools !== null && tools.missing.length > 0 ? (
 				<ProblemNotice problem={{ kind: "program-missing", about: tools.missing.join(", ") }} />
 			) : null}

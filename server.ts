@@ -18,6 +18,7 @@ export default defineFacet((host) => {
 				tools: keeper.tools,
 				log: keeper.log,
 				runNow: (ctx) => keeper.runNow(ctx),
+				stop: (ctx) => keeper.stop(ctx),
 				publishNow: (ctx) => keeper.publishNow(ctx),
 				setPaused: (args, ctx) => keeper.setPaused(args, ctx),
 				change: (args, ctx) => keeper.change(args, ctx),

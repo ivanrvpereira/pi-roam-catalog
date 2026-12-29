@@ -241,6 +241,33 @@ describe("a run", () => {
 		assert.equal(runsStarted(), 2);
 	});
 
+	it("ends for good when the owner stops it, and the next one goes on where it was", async () => {
+		searched(["ann/one"]);
+		gitHubHas([plugin("ann/one")], { hang: true });
+		await setUp(server, { publishing: true });
+		await runNow();
+		await eventually(async () => runsStarted() === 1);
+		await withCatalog(server, (catalog, ctx) => catalog.stop(ctx));
+		const { outcome, problem, by } = await lastRun(server);
+		assert.deepEqual([outcome, problem, by], ["stopped", null, "person"]);
+		const log = await withCatalog(server, async (catalog) => catalog.log.value);
+		assert.equal(log.at(-1)?.text, "run: stopped");
+		gitHubHas([plugin("ann/one")]);
+		server = await server.restart(context);
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		assert.equal((await lastRun(server)).outcome, "stopped");
+		assert.deepEqual([runsStarted(), isOnline()], [1, false]);
+		await runNow();
+		await eventually(async () => (await lastRun(server)).outcome === "published");
+		assert.equal(readFileSync(calls, "utf8").includes("search("), false);
+	});
+
+	it("has nothing to stop when none is at work", async () => {
+		await setUp(server);
+		await withCatalog(server, (catalog, ctx) => catalog.stop(ctx));
+		assert.equal(await withCatalog(server, async (catalog) => catalog.last.value), null);
+	});
+
 	it("shows where it is and its log while it is at work, and keeps the log over a restart", async () => {
 		searched(["ann/one"]);
 		gitHubHas([plugin("ann/one")], { hang: true });
@@ -339,6 +366,11 @@ describe("the page", { skip: process.env.CHROMIUM_BIN === undefined }, () => {
 		await page.browser.size(PHONE);
 		await shot("running-phone-dark");
 		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+		const buttons = `[...document.querySelectorAll("button")]`;
+		await page.browser.evaluate(`${buttons}.find((b) => b.innerText.trim() === "Stop").click()`);
+		await page.browser.wait(`document.querySelector('[data-catalog-outcome="stopped"]') !== null`);
+		await page.browser.wait(`${buttons}.some((b) => b.innerText.trim() === "Run now")`);
+		await shot("stopped-phone-dark");
 	});
 
 	it("says that the model failed", async () => {

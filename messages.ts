@@ -7,6 +7,7 @@ export const messages = catalogPlugin.messages({
 		app: "Plugin catalogue",
 		notOwner: "Only the owner of this Pi can open the plugin catalogue.",
 		runNow: "Run now",
+		stop: "Stop",
 		pause: "Pause",
 		resume: "Resume",
 		publish: "Publish this page",
@@ -56,6 +57,7 @@ export const messages = catalogPlugin.messages({
 		outcome_ready: "Passed its checks, not published",
 		outcome_refused: "Refused by the checks: the public page stays as it was",
 		outcome_failed: "Failed: the public page stays as it was",
+		outcome_stopped: "Stopped by hand",
 		entries: "Entries",
 		entriesOf: (now: number, online: number) =>
 			online === 0
