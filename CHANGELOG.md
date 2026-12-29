@@ -4,7 +4,7 @@
 
 - The catalogue page with search, categories, pictures and install commands.
 - Links to suggest a plugin and to correct or remove an entry, and to this repository.
-- A prompt to copy, with which your own agent finds plugins that fit your workspace.
+- Prompts to copy, with which your own agent finds plugins that fit your workspace, or looks at one before you install it.
 - A search shows the best match first. Without one, repositories take turns by their stars.
 - The Pi Roam plugin that updates it every day: collects, describes, checks and publishes.
 - The plugin shows a run at work: its stage, how far it is, its model, problems as they come up, and its log.
