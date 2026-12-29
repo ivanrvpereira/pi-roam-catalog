@@ -12,7 +12,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type FormEvent, useState } from "react";
-import { DECIDERS } from "../collect/decider.ts";
 import { REPO, type Settings, TIME } from "../own.ts";
 import styles from "./catalog.module.css";
 import type { HeldCatalog } from "./held.ts";
@@ -25,22 +24,11 @@ export function SettingsPart({ held }: { readonly held: HeldCatalog }) {
 	const { t } = useWords();
 	const { settings } = held.data;
 	const publishing = useAction(held);
-	const deciding = useAction(held);
 	return (
 		<>
 			<TypedSettings held={held} />
 			<ModelRows held={held} />
 			<RowList>
-				<SwitchRow
-					checked={settings.deciders !== null}
-					data={{ "data-catalog-deciding": "" }}
-					description={t("decidingHelp", DECIDERS.judging, DECIDERS.describing)}
-					disabled={deciding.pending}
-					label={t("deciding")}
-					onChange={(on) =>
-						void deciding.run((ctx) => held.plain.change({ deciders: on ? { ...DECIDERS } : null }, ctx))
-					}
-				/>
 				<SwitchRow
 					checked={settings.publishing}
 					data={{ "data-catalog-publishing": "" }}
@@ -50,7 +38,7 @@ export function SettingsPart({ held }: { readonly held: HeldCatalog }) {
 					onChange={(on) => void publishing.run((ctx) => held.plain.change({ publishing: on }, ctx))}
 				/>
 			</RowList>
-			<ErrorLine text={deciding.error ?? publishing.error} />
+			<ErrorLine text={publishing.error} />
 		</>
 	);
 }

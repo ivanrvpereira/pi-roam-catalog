@@ -41,8 +41,8 @@ export type ModelAskers = {
 	 * nothing in the question can act. Only the text of the answer comes back.
 	 */
 	readonly model: (choice: ModelChoice, ctx: Context) => AskModel;
-	/** Asks decision model `model` of the first provider that offers it, through the Pi's own sign-in as well. */
-	readonly decider: (model: string, ctx: Context) => AskDecider;
+	/** Decision model `model` of the first provider that offers it, asked the same way; `null` where none does. */
+	readonly decider: (model: string, ctx: Context) => Promise<AskDecider | null>;
 };
 
 export function modelAskers(self: Self<PiRoamPrincipal>): ModelAskers {
@@ -55,13 +55,12 @@ export function modelAskers(self: Self<PiRoamPrincipal>): ModelAskers {
 		return { workspace, models };
 	};
 	const reach = async <T>(
-		choose: (models: Awaited<ReturnType<typeof modelsOf>>["models"]) => Promise<Chosen>,
+		{ provider: thing, model }: Chosen,
 		withinMs: number,
 		ctx: Context,
 		use: (reached: Reached) => Promise<T>,
 	): Promise<T> => {
 		const { workspace, models } = await modelsOf(ctx);
-		const { provider: thing, model } = await choose(models);
 		const definition = (await models.definition!({ provider: thing, model }, ctx)) as JsonValue;
 		const provider = await asProvider({ workspace, thing }, ctx);
 		try {
@@ -91,65 +90,55 @@ export function modelAskers(self: Self<PiRoamPrincipal>): ModelAskers {
 		model:
 			(choice, ctx) =>
 			({ system, user }) =>
-				reach(
-					async () => choice,
-					ANSWER_WITHIN_MS,
-					ctx,
-					async ({ code, definition, baseUrl, apiKey, options }) => {
-						// pi-ai's model as its provider's kind defines it: `SessionModels` types it as unknown JSON.
-						const model = definition as unknown as Model<Api>;
-						const answer = await code
-							.streamSimple(
-								{ ...model, provider: code.id, baseUrl: baseUrl ?? model.baseUrl },
-								normalizeContext({
-									systemPrompt: system,
-									messages: [{ role: "user", content: user, timestamp: Date.now() }],
-								}),
-								{
-									...options,
-									...(choice.thinking === "off" ? {} : { reasoning: choice.thinking }),
-									cacheRetention: "none",
-								},
-							)
-							.result();
-						ctx.abortSignal?.throwIfAborted();
-						if (answer.stopReason !== "stop")
-							throw new Error(
-								redactedAnswer(answer.errorMessage ?? `ended early (${answer.stopReason})`, apiKey ?? ""),
-							);
-						return answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
-					},
-				),
-		decider:
-			(id, ctx) =>
-			({ state, questions }) =>
-				reach(
-					async (models) => {
-						for (const { provider, models: offered } of await models.typed!({ type: "classifier" }, ctx)) {
-							const found = offered.find(({ model }) => model === id);
-							if (found !== undefined) return { provider, model: found.model };
-						}
-						throw new Error(`no model provider of this Pi offers ${id}`);
-					},
-					DECISION_WITHIN_MS,
-					ctx,
-					async ({ code, definition, baseUrl, apiKey, options }) => {
-						const model = definition as unknown as DecisionModel;
-						if (code.classify === undefined) throw new Error(`${code.name} has no decision models`);
-						const { stopReason, errorMessage, answers } = await code.classify(
+				reach(choice, ANSWER_WITHIN_MS, ctx, async ({ code, definition, baseUrl, apiKey, options }) => {
+					// pi-ai's model as its provider's kind defines it: `SessionModels` types it as unknown JSON.
+					const model = definition as unknown as Model<Api>;
+					const answer = await code
+						.streamSimple(
 							{ ...model, provider: code.id, baseUrl: baseUrl ?? model.baseUrl },
-							{ state: { ...state }, questions: { ...questions } },
-							options,
+							normalizeContext({
+								systemPrompt: system,
+								messages: [{ role: "user", content: user, timestamp: Date.now() }],
+							}),
+							{
+								...options,
+								...(choice.thinking === "off" ? {} : { reasoning: choice.thinking }),
+								cacheRetention: "none",
+							},
+						)
+						.result();
+					ctx.abortSignal?.throwIfAborted();
+					if (answer.stopReason !== "stop")
+						throw new Error(
+							redactedAnswer(answer.errorMessage ?? `ended early (${answer.stopReason})`, apiKey ?? ""),
 						);
-						ctx.abortSignal?.throwIfAborted();
-						if (stopReason !== "stop")
-							throw new Error(redactedAnswer(errorMessage ?? `ended early (${stopReason})`, apiKey ?? ""));
-						return Object.fromEntries(
-							Object.entries(answers).flatMap(([question, answer]) =>
-								answer.type === "bool" ? [[question, answer.probability]] : [],
-							),
-						);
-					},
-				),
+					return answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+				}),
+		decider: async (id, ctx) => {
+			const { models } = await modelsOf(ctx);
+			const offering = await models.typed!({ type: "classifier" }, ctx);
+			const chosen = offering
+				.flatMap(({ provider, models: offered }) => offered.map(({ model }) => ({ provider, model })))
+				.find(({ model }) => model === id);
+			if (chosen === undefined) return null;
+			return ({ state, questions }) =>
+				reach(chosen, DECISION_WITHIN_MS, ctx, async ({ code, definition, baseUrl, apiKey, options }) => {
+					const model = definition as unknown as DecisionModel;
+					if (code.classify === undefined) throw new Error(`${code.name} has no decision models`);
+					const { stopReason, errorMessage, answers } = await code.classify(
+						{ ...model, provider: code.id, baseUrl: baseUrl ?? model.baseUrl },
+						{ state: { ...state }, questions: { ...questions } },
+						options,
+					);
+					ctx.abortSignal?.throwIfAborted();
+					if (stopReason !== "stop")
+						throw new Error(redactedAnswer(errorMessage ?? `ended early (${stopReason})`, apiKey ?? ""));
+					return Object.fromEntries(
+						Object.entries(answers).flatMap(([question, answer]) =>
+							answer.type === "bool" ? [[question, answer.probability]] : [],
+						),
+					);
+				});
+		},
 	};
 }

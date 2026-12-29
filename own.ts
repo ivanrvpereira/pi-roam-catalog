@@ -20,10 +20,7 @@ export const CatalogApp = catalogPlugin.app("app");
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const ModelName = str({ min: 1, max: 200 });
-export const DeciderModels = obj({ judging: ModelName, describing: ModelName });
-
-const SETTINGS = {
+export const Settings = obj({
 	/** `owner/name` on GitHub; empty until the owner says which. Nothing runs without it. */
 	repo: str(),
 	/** Full path of the working copy. */
@@ -35,13 +32,6 @@ const SETTINGS = {
 	model: nullable(ModelChoice),
 	/** Whether a run that passed its checks puts the page online by itself. */
 	publishing: bool(),
-};
-/** What is stored together: a field more would need a new version of it, which older code couldn't read. */
-export const StoredSettings = obj(SETTINGS);
-export const Settings = obj({
-	...SETTINGS,
-	/** The decision models that settle what they can before `model` is asked. */
-	deciders: nullable(DeciderModels),
 });
 export type Settings = Static<typeof Settings>;
 
@@ -51,7 +41,6 @@ export const SettingsChange = obj({
 	time: opt(str({ pattern: TIME.source })),
 	timeZone: opt(str({ min: 1, max: 100 })),
 	model: opt(nullable(ModelChoice)),
-	deciders: opt(nullable(DeciderModels)),
 	publishing: opt(bool()),
 });
 export type SettingsChange = Static<typeof SettingsChange>;
@@ -113,7 +102,7 @@ export const ToolsFound = obj({ missing: arr(str()), signedIn: bool() });
 
 /** The catalogue as the Pi's owner sees and steers it. */
 export const Catalog = catalogPlugin.remote("catalog", {
-	version: 3,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

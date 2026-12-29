@@ -37,14 +37,14 @@ While a run is at work the plugin shows its stages, how much of the present one 
 
 The model gets the text of one repository or one entry at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories, those nobody judged yet first. Descriptions take turns: one entry of each repository, then a second of each, so none uses up the requests. The rest waits for the next run. Without a model, or when it fails, new entries wait and old ones keep their description, and the run's result says why it failed. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
 
-### Ask decision models first
+### Decision models
 
-A decision model writes no text: it says how probable an answer is, fast and for little. With this setting on, two of them settle what is clear, and the model does the rest:
+A decision model writes no text: it says how probable an answer is, fast and for little. Where a model provider of your Pi offers them, as Radius does, a run asks two of them first, on that provider's account, and the model does the rest:
 
 - `jev` judges unclear repositories. From 95% on, one is about Pi Roam; below 5% it isn't. The model is asked about those in between.
 - `gemini-decision-2` gets the present description of an entry whose text changed, and the new text. The description is written anew only when it may be wrong or leave out a main feature.
 
-Each did best at its question on examples judged by hand, and the limits hold for that model alone. Both need a model provider that offers them, such as Radius. When one fails, the model is asked about everything as without it, and the run's result says why. The setting is off at first.
+Each did best at its question on examples judged by hand, and the limits hold for that model alone. Where nobody offers one, the model is asked about everything. The same happens when one fails, and the run's result then says why.
 
 ## Without Pi
 

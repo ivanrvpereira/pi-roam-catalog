@@ -53,7 +53,8 @@ const copyOf = (name: string, folder: string) => {
 	cpSync(from, join(copies, name), { recursive: true, filter });
 	return join(copies, name);
 };
-const PLUGINS = [copyOf("catalog", ".."), copyOf("model-code", "model-code"), TEST_MODEL_PROVIDER];
+/** The model code's folder comes before the test model provider's, so its definitions of models hold. */
+const PLUGINS = [copyOf("catalog", ".."), copyOf("a-model-code", "model-code"), TEST_MODEL_PROVIDER];
 after(() => rmSync(copies, { recursive: true, force: true }));
 const REPO = "someone/catalogue";
 const ADDRESS = "/?app=ivanrvpereira.catalog.app";
@@ -181,45 +182,38 @@ describe("a run", () => {
 		assert.equal(givesTools(seen), false);
 	});
 
-	it("asks the decision model whether a description still fits a changed text, and says when nobody offers it", async () => {
-		const changedRun = async (text: string, describing: string) => {
-			gitHubHas([plugin("ann/one", { files: { "README.md": text } })]);
-			searched(["ann/one"]);
+	it("asks decision models first, by themselves, and the other model for the rest", async () => {
+		testModel().offered.push("jev", "gemini-decision-2");
+		const run = async (readme: string) => {
+			gitHubHas([{ repo: "ann/notes", createdAt: "2026-12-20T10:00:00Z", files: { "README.md": readme } }]);
+			searched(["ann/notes"]);
 			testModel().requests.length = 0;
 			testModel().decisions.length = 0;
-			await setUp(server, { deciders: { judging: "faux-classifier", describing } });
 			const before = await withCatalog(server, async (catalog) => catalog.last.value?.startedAt);
 			await runNow();
-			return eventually(async () => {
-				const last = await lastRun(server);
-				return last.startedAt !== before && last;
-			});
+			await eventually(async () => (await lastRun(server)).startedAt !== before);
+			const { requests, decisions } = testModel();
+			return {
+				described: requests.length,
+				decided: decisions.map(({ model, key, context }) => [model, key, Object.keys(context.questions)]),
+				notes: (await lastRun(server)).report?.notes,
+			};
 		};
-		const first = await changedRun("# One", "faux-classifier");
-		assert.deepEqual([first.outcome, testModel().requests.length, testModel().decisions.length], ["ready", 1, 0]);
-		await changedRun("# One, better", "faux-classifier");
-		const [{ model, key, context: seen }] = testModel().decisions as [TestModel["decisions"][number]];
-		assert.deepEqual([model, key, seen.state.readme], ["faux-classifier", "test", "# One, better"]);
-		assert.deepEqual([testModel().requests.length, testModel().decisions.length], [0, 1]);
-		const { report } = await changedRun("# One, best", "nobody-has-it");
-		assert.equal(testModel().requests.length, 1);
-		assert.deepEqual(report?.notes, [
-			{ kind: "the decision model failed", about: "no model provider of this Pi offers nobody-has-it" },
-		]);
+		await setUp(server);
+		const related = ["jev", "test", ["related"]];
+		assert.deepEqual(await run("# On Pi Roam"), { described: 1, decided: [related], notes: [] });
+		const fits = ["gemini-decision-2", "test", ["wrong", "missing"]];
+		assert.deepEqual(await run("# On Pi Roam\n\nMore."), { described: 0, decided: [fits], notes: [] });
 	});
 
-	it("asks the decision model for judging about an unclear repository, and the other model only to describe it", async () => {
-		gitHubHas([{ repo: "ann/notes", createdAt: "2026-12-20T10:00:00Z", files: { "README.md": "# On Pi Roam" } }]);
-		searched(["ann/notes"]);
-		await setUp(server, { deciders: { judging: "faux-classifier", describing: "nobody-has-it" } });
+	it("works without decision models where no provider offers them, and has nothing to complain about", async () => {
+		searched(["ann/one"]);
+		await setUp(server);
 		await runNow();
-		const { report } = await lastRun(server);
-		assert.deepEqual([report?.added.first, report?.notes], [["On Pi Roam (ann/notes)"], []]);
-		assert.deepEqual(
-			testModel().decisions.map(({ context }) => Object.keys(context.questions)),
-			[["related"]],
-		);
-		assert.equal(testModel().requests.length, 1);
+		const { outcome, report } = await lastRun(server);
+		assert.deepEqual([outcome, report?.notes, testModel().requests.length], ["ready", [], 1]);
+		const log = await withCatalog(server, async (catalog) => catalog.log.value.map(({ text }) => text));
+		assert.ok(log.includes("run: no provider offers jev"), log.join("\n"));
 	});
 
 	it("starts by itself at its time, with no page and no session", async (t) => {

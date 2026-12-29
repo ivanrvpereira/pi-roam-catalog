@@ -14,7 +14,9 @@ export type AskDecider = (asked: Asked) => Promise<Readonly<Record<string, numbe
 
 /** What decision models are asked for: which repositories are about Pi Roam, and which descriptions still fit. */
 export type DeciderJob = "judging" | "describing";
-export type Deciders = Readonly<Record<DeciderJob, AskDecider>>;
+/** `null`: nobody offers its model, so the model that writes descriptions is asked about everything. */
+export type Deciders = Readonly<Record<DeciderJob, AskDecider | null>>;
+export const NO_DECIDERS: Deciders = { judging: null, describing: null };
 
 /**
  * The model that did best at each, on repositories and entries judged by hand. The probabilities to act on below were

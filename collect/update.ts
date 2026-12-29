@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import { build } from "./build.ts";
 import { check, type Failure, type Published } from "./check.ts";
 import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
-import { type AskDecider, clearlyRelated, type Deciders, stillFits } from "./decider.ts";
+import { type AskDecider, clearlyRelated, type Deciders, NO_DECIDERS, stillFits } from "./decider.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
@@ -49,8 +49,8 @@ export type Tools = {
 	readonly now: () => Date;
 	/** `null`: no model chosen; what needs one waits. */
 	readonly askModel: AskModel | null;
-	/** Settle what they can before `askModel` is asked. `null`: it is asked about everything. */
-	readonly deciders: Deciders | null;
+	/** Settle what they can before `askModel` is asked. */
+	readonly deciders: Deciders;
 	readonly log: Log;
 	/** Stops a run where it is. */
 	readonly signal?: AbortSignal | undefined;
@@ -59,7 +59,7 @@ export type Tools = {
 export function toolsFor(
 	folder: Folder,
 	run: Run,
-	{ askModel, deciders }: Pick<Tools, "askModel" | "deciders">,
+	askModel: AskModel | null,
 	signal?: AbortSignal,
 	heard?: (line: LogLine) => void,
 ): Tools {
@@ -77,7 +77,7 @@ export function toolsFor(
 		},
 		now: () => new Date(),
 		askModel,
-		deciders,
+		deciders: NO_DECIDERS,
 		log,
 		signal,
 	};
@@ -243,13 +243,14 @@ export function updaterAt(root: string, tools: Tools): Updater {
 				given += 1;
 				count(given, unclear.length);
 			};
-			if (deciders !== null || askModel !== null) count(0, unclear.length);
-			if (deciders !== null)
+			const { judging } = deciders;
+			if (judging !== null || askModel !== null) count(0, unclear.length);
+			if (judging !== null)
 				await decideEach(
 					unclear,
 					({ question }) => question.repo,
 					async (each) => {
-						const related = await clearlyRelated(deciders.judging, each.question);
+						const related = await clearlyRelated(judging, each.question);
 						if (related !== null) judge(each, related);
 					},
 				);
@@ -336,7 +337,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const listed = entries();
 			const { kept, open: unanswered } = answersFor(listed, before);
 			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
-			const open = deciders === null ? unanswered : await withoutFitting(unanswered, kept, deciders.describing);
+			const { describing } = deciders;
+			const open = describing === null ? unanswered : await withoutFitting(unanswered, kept, describing);
 			if (open.length > 0 && askModel !== null) {
 				// In every turn, entries that wait for their first description come before those that only change.
 				const waitingFirst = open.toSorted(
