@@ -60,8 +60,15 @@ h1 a { text-decoration: none; }
 #about { margin: -10px 0 20px; color: var(--soft); font-size: 13.5px; }
 #about summary { color: var(--accent); cursor: pointer; }
 #about p { margin-top: 8px; }
-#suggest { margin: -14px 0 20px; font-size: 13.5px; }
+#suggest { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -14px 0 20px; font-size: 13.5px; }
 #suggest a { color: var(--accent); }
+#suggest .source { display: inline-flex; align-items: center; gap: 6px; }
+#ask-open {
+  width: 100%; min-height: 38px; margin: -4px 0 20px; padding: 6px 12px;
+  border: 1px solid var(--accent); border-radius: 4px; background: none;
+  color: var(--accent); font-size: 14px; font-weight: 600;
+}
+#ask-open:hover { background: var(--accent); color: var(--on-accent); }
 #rail-toggle { display: none; }
 #rail a {
   position: relative;
@@ -199,7 +206,7 @@ dialog.text .sheet { height: auto; }
 .bar button, .copy { height: 34px; padding: 0 13px; font-size: 14px; }
 .bar button:hover:enabled, .copy:hover { border-color: var(--accent); color: var(--accent); }
 .bar button:disabled { color: var(--soft); opacity: .55; cursor: default; }
-#close { margin-left: auto; }
+#close, #ask-close { margin-left: auto; }
 .body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
 dialog.text .body { display: block; overflow-y: auto; }
 .media { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
@@ -223,6 +230,16 @@ dialog.text .body { display: block; overflow-y: auto; }
   font-size: 15px; font-weight: 600; text-decoration: none;
 }
 .info .open:hover { text-decoration: underline; text-underline-offset: 3px; }
+#ask label { display: block; margin: 20px 0 6px; font-size: 14px; font-weight: 600; }
+#ask textarea {
+  display: block; width: 100%; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--line-strong); border-radius: 4px;
+  background: var(--panel); color: inherit; font-size: 14px; line-height: 1.5; font-family: inherit;
+}
+#ask-copy {
+  margin-top: 12px; padding: 9px 16px; border: 0; border-radius: 4px;
+  background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600;
+}
 .info h3 { margin: 24px 0 6px; font-size: 14px; font-weight: 600; }
 .info .theirs { color: var(--soft); font-size: 14px; }
 .install { display: flex; align-items: flex-start; gap: 8px; }
@@ -251,6 +268,8 @@ dialog.text .body { display: block; overflow-y: auto; }
   #facts { margin-bottom: 14px; }
   #about { margin: -6px 0 14px; }
   #suggest { margin: -8px 0 14px; }
+  #ask-open { min-height: 44px; margin: 0 0 10px; }
+  #ask textarea { font-size: 16px; }
   #rail-toggle {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
     width: 100%; min-height: 44px; padding: 8px 12px; text-align: left;

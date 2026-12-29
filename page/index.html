@@ -41,7 +41,8 @@
       <p>Is an entry yours, and wrong or unwanted? Have it <a href="https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=2-correct-an-entry.yml" target="_blank" rel="noopener noreferrer">corrected</a> or <a href="https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=3-remove-an-entry.yml" target="_blank" rel="noopener noreferrer">removed</a>.</p>
       <p>Some listings come from <a href="https://github.com/exomoon0/pi-roam-directory" target="_blank" rel="noopener noreferrer">pi-roam-directory</a> by exomoon0 (MIT licence).</p>
     </details>
-    <p id="suggest"><a href="https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=1-suggest-a-plugin.yml" target="_blank" rel="noopener noreferrer">Suggest a plugin</a></p>
+    <p id="suggest"><a href="https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=1-suggest-a-plugin.yml" target="_blank" rel="noopener noreferrer">Suggest a plugin</a> <a class="source" href="https://github.com/ivanrvpereira/pi-roam-catalog" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Source on GitHub</a></p>
+    <button type="button" id="ask-open" aria-haspopup="dialog">Ask an agent what fits you</button>
     <button type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail"></button>
     <nav id="rail" aria-label="Categories"></nav>
   </header>
@@ -81,6 +82,21 @@
     <div class="body">
       <div class="media" id="media"></div>
       <div class="info" id="info"></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="ask" class="text" aria-labelledby="ask-title">
+  <div class="sheet">
+    <div class="bar"><button type="button" id="ask-close">Close</button></div>
+    <div class="body">
+      <div class="info">
+        <h2 id="ask-title">Ask an agent what fits you</h2>
+        <p class="summary">Paste this into an agent that can read your workspace. It looks at how you work, searches this catalogue and suggests up to five plugins. It is told to install nothing.</p>
+        <label for="ask-prompt">The prompt, which you can change</label>
+        <textarea id="ask-prompt" rows="14" spellcheck="false"></textarea>
+        <button type="button" id="ask-copy">Copy prompt</button>
+        <p class="report">The agent reads <a href="data/catalog.json" target="_blank" rel="noopener noreferrer">the catalogue as JSON</a>. You can use it too.</p>
+      </div>
     </div>
   </div>
 </dialog>

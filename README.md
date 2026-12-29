@@ -9,6 +9,10 @@ A searchable page of the public plugins, themes and projects for Pi Roam: **[iva
 
 It is unofficial and not made or approved by Earendil. **Being listed doesn't mean that a plugin was reviewed or is safe:** look at its code before you install it. An AI model writes the categories, summaries and tags from each project's own text, so they can be wrong.
 
+## Ask your agent
+
+"Ask an agent what fits you" on the page gives you a prompt for an agent that can read your workspace. It searches [the catalogue as JSON](https://ivanrvpereira.github.io/pi-roam-catalog/data/catalog.json), one entry a line, which you can use for your own tools too.
+
 ## Suggest, correct or remove an entry
 
 - [Suggest a plugin](https://github.com/ivanrvpereira/pi-roam-catalog/issues/new?template=1-suggest-a-plugin.yml)
