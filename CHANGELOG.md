@@ -6,6 +6,7 @@
 - Links to suggest a plugin and to correct or remove an entry, and to this repository.
 - Prompts to copy, with which your own agent finds plugins that fit your workspace, or looks at one before you install it.
 - A search shows the best match first. Without one, repositories take turns by their stars.
+- Featured plugins at the top of the page, picked by hand in `curation/featured.json`.
 - The Pi Roam plugin that updates it every day: collects, describes, checks and publishes.
 - The plugin shows a run at work: its stage, how far it is, its model, problems as they come up, and its log.
 - Install commands keep the branch, tag or version their author names.

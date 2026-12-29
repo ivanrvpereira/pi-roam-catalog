@@ -5,11 +5,32 @@ import type { EntryBase } from "./types.ts";
 
 export type Removal = { readonly repo: string; readonly path?: string; readonly why: string };
 
+/** A plugin a person tried and picked, or a whole repository that is more than the plugins the catalogue lists of it. */
+export type Featured = {
+	readonly repo: string;
+	/** The plugin's folder; without it, the top of the repository. */
+	readonly path?: string;
+	readonly whole?: {
+		readonly title: string;
+		readonly summary: string;
+		readonly category: string;
+		readonly install: string;
+		readonly picture: {
+			readonly path: string;
+			readonly alt: string;
+			readonly width: number;
+			readonly height: number;
+		};
+	};
+};
+
 /** What a person decided by hand, in `curation/` and `submissions.txt` on the main branch. */
 export type Curation = {
 	/** Repositories people suggested and a person accepted. */
 	readonly submitted: Submissions;
 	readonly removed: readonly Removal[];
+	/** In the order the page shows them. */
+	readonly featured: readonly Featured[];
 	readonly repos: {
 		readonly related: Readonly<Record<string, "yes" | "no">>;
 		/** Forks that became projects of their own. */
@@ -36,6 +57,7 @@ export type Curation = {
 export const NO_CURATION: Curation = {
 	submitted: NO_SUBMISSIONS,
 	removed: [],
+	featured: [],
 	repos: { related: {}, ownForks: [], alsoProjects: [], notListed: {} },
 	plugins: { originals: {}, originalPrefixes: {}, examples: [] },
 	pictures: { skip: [], add: [], frames: {} },
@@ -49,14 +71,15 @@ export function readCuration({ root }: Folder): Curation {
 	return {
 		submitted: readSubmissions(join(root, SUBMISSIONS)),
 		removed: readJson(join(root, "curation", "removed.json"), NO_CURATION.removed),
+		featured: readJson(join(root, "curation", "featured.json"), NO_CURATION.featured),
 		repos: read("repos"),
 		plugins: read("plugins"),
 		pictures: read("pictures"),
 	};
 }
 
-const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
-const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
+export const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+export const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
 
 export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
 	removed.some((each) => each.path === undefined && same(each.repo, repo));

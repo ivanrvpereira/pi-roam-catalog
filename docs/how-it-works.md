@@ -48,6 +48,8 @@ The page and its data are on the `gh-pages` branch, always as one commit, so rep
 
 A search shows the best match first: the exact title, then words in the title, the tags, the names of author and repository, and the summary. Whole words come before beginnings of words, singular and plural are the same, and stars only break ties. Without a search, entries go by the stars of their repository, and repositories take turns, so none fills a list.
 
+The featured plugins at the top are in the order a person gave them, and don't show again in the short lists of the categories below. A search or filter hides them.
+
 ## Decisions made by hand
 
 `curation/` on `main` holds them. A run takes them from there.
@@ -55,6 +57,7 @@ A search shows the best match first: the exact title, then words in the title, t
 | File | Holds |
 | --- | --- |
 | `removed.json` | What stays out: `{ "repo": "owner/name", "path": "folder", "why": "…" }`. Without `path`, the whole repository. |
+| `featured.json` | The plugins at the top of the page, in that order: `{ "repo": "owner/name", "path": "folder" }`, without `path` for one at the top of its repository. `whole` makes one card for a repository with several plugins, with a title, summary, category, install command and picture written by hand. One that isn't listed is left out and noted. |
 | `repos.json` | Repositories that are related or not, forks that became projects of their own, and repositories to leave out. |
 | `plugins.json` | Where copied plugins come from, and names of examples. |
 | `pictures.json` | Pictures to skip or add, and which part of an animation to show. |

@@ -32,17 +32,25 @@ const byId = new Map();
 const repos = new Map();
 const categories = new Map();
 
-for (const entry of entries) {
+function know(entry) {
   entry.says = entry.summary || entry.description || 'The author gives no description.';
   entry.categoryName = entry.category || UNSORTED;
   entry.slug = slug(entry.categoryName);
   entry.first = entry.images[0];
   byId.set(entry.id, entry);
+}
+for (const entry of entries) {
+  know(entry);
   if (!repos.has(entry.repo)) repos.set(entry.repo, []);
   repos.get(entry.repo).push(entry);
   if (!categories.has(entry.slug)) categories.set(entry.slug, { slug: entry.slug, name: entry.categoryName, total: 0 });
   categories.get(entry.slug).total += 1;
 }
+/** Picked by hand, in that order: listed plugins by their id, and entries that stand for a whole repository. */
+const featured = ((catalog && catalog.featured) || []).flatMap((one) => {
+  if (typeof one !== 'string') know(one);
+  return byId.get(typeof one === 'string' ? one : one.id) || [];
+});
 const search = searchIn(entries);
 const isLast = (category) => (category.name === UNSORTED ? 2 : /^other\b/i.test(category.name) ? 1 : 0);
 const categoryList = [...categories.values()].sort((a, b) => isLast(a) - isLast(b) || b.total - a.total || a.name.localeCompare(b.name));
@@ -115,8 +123,7 @@ const navLink = (change, props, ...children) => {
 
 const cards = new Map();
 
-function card(entry) {
-  if (cards.has(entry.id)) return cards.get(entry.id);
+function entryLink(entry) {
   const link = el('a', { href: hashOf({ e: entry.id }) }, entry.title);
   link.dir = 'auto';
   link.addEventListener('click', (event) => {
@@ -124,6 +131,12 @@ function card(entry) {
     event.preventDefault();
     go({ e: entry.id });
   });
+  return link;
+}
+
+function card(entry) {
+  if (cards.has(entry.id)) return cards.get(entry.id);
+  const link = entryLink(entry);
   const meta = el('p', { className: 'meta' });
   const node = el('li', { className: 'item' }, el('h3', {}, link), el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
   if (entry.thumb) {
@@ -146,7 +159,7 @@ function card(entry) {
 }
 
 function metaOf(entry, sort) {
-  const shared = repos.get(entry.repo).length > 1;
+  const shared = entry.id !== entry.repo && repos.get(entry.repo).length > 1;
   const stars = el('span', {}, el('span', { ariaHidden: 'true' }, '★ '), el('span', { className: 'hidden' }, 'Stars: '), entry.stars.toLocaleString('en'), shared ? ` for ${inRepo(entry.repo)}` : '');
   const parts = [entry.author, stars];
   if (sort === 'new') parts.unshift(`Created ${date(entry.createdAt)}`);
@@ -200,6 +213,84 @@ function preview(list) {
     return true;
   });
   return [...some.filter((entry) => entry.thumb), ...some.filter((entry) => !entry.thumb)];
+}
+
+/* Featured plugins: a row that scrolls, on a wall of squares */
+
+const SQUARE = 12;
+
+/** Fills the wall with the catalogue's colours: a hue for each category, and stronger where an entry has more stars. */
+function paintWall(canvas, isDark) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width || !height) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const squares = categoryList.flatMap((category, at) => byStars(entries.filter((entry) => entry.slug === category.slug))
+    .map((entry) => ({ hue: 360 - (170 * at) / categoryList.length, strength: 0.22 + 0.7 * Math.min(1, Math.log1p(entry.stars) / 5) })));
+  const context = canvas.getContext('2d');
+  context.scale(scale, scale);
+  const across = Math.ceil(width / SQUARE);
+  const down = Math.ceil(height / SQUARE);
+  for (let at = 0; at < across * down; at += 1) {
+    const { hue, strength } = squares[Math.floor((at / (across * down)) * squares.length)];
+    context.globalAlpha = strength;
+    context.fillStyle = `oklch(${isDark ? '0.76 0.13' : '0.5 0.15'} ${hue})`;
+    context.fillRect(Math.floor(at / down) * SQUARE, (at % down) * SQUARE, SQUARE - 2, SQUARE - 2);
+  }
+}
+
+function tile(entry) {
+  const node = el('li', { className: 'tile' }, el('div', { className: 'words' }, el('h3', {}, entryLink(entry)), el('p', { className: 'say', dir: 'auto' }, entry.says), el('p', { className: 'meta' }, ...metaOf(entry))));
+  if (!entry.thumb) return node;
+  const picture = el('img', { loading: 'lazy', decoding: 'async', alt: '', src: imagePath(entry.thumb) });
+  if (entry.first.width / entry.first.height > 2.2) picture.className = 'wide';
+  picture.addEventListener('error', () => {
+    picture.remove();
+    node.classList.remove('pic');
+  });
+  node.classList.add('pic');
+  node.prepend(picture);
+  return node;
+}
+
+let shelf = null;
+
+function shelfNow() {
+  if (shelf) return shelf;
+  const row = el('ul', { className: 'row' }, ...featured.map(tile));
+  const arrow = (name, sign, way) => {
+    const button = el('button', { type: 'button', ariaLabel: name }, sign);
+    button.addEventListener('click', () => {
+      const [one, two] = row.children;
+      const step = two ? two.offsetLeft - one.offsetLeft : row.clientWidth;
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      row.scrollBy({ left: way * step * Math.max(1, Math.floor(row.clientWidth / step)), behavior });
+    });
+    return button;
+  };
+  const back = arrow('Previous featured plugins', '←', -1);
+  const on = arrow('More featured plugins', '→', 1);
+  const arrows = el('div', { className: 'arrows' }, back, on);
+  const drawArrows = () => {
+    const most = row.scrollWidth - row.clientWidth;
+    arrows.hidden = most < 2;
+    back.disabled = row.scrollLeft < 2;
+    on.disabled = row.scrollLeft > most - 2;
+  };
+  row.addEventListener('scroll', drawArrows, { passive: true });
+  const canvas = el('canvas', { ariaHidden: 'true' });
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const paint = () => paintWall(canvas, dark.matches);
+  dark.addEventListener('change', paint);
+  const wall = el('div', { className: 'wall' }, canvas, row);
+  new ResizeObserver(() => {
+    paint();
+    drawArrows();
+  }).observe(wall);
+  const title = el('div', {}, el('h2', {}, `${entries.length.toLocaleString('en')} to choose from. Start with these.`), el('p', {}, 'Tried and picked by hand. Not a safety review.'));
+  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, title, arrows), wall);
+  return shelf;
 }
 
 function passes(entry, since) {
@@ -276,15 +367,16 @@ function drawList(atOnce) {
   if (!shown.length) {
     results.replaceChildren(head, el('p', { className: 'empty' }, 'Nothing matches. Try fewer words, another category or fewer filters.'));
   } else if (grouped) {
+    const withShelf = !filtered && featured.length > 0;
     const groups = categoryList.filter((category) => counts.has(category.slug)).map((category) => {
       const all = found.filter((entry) => entry.slug === category.slug);
-      const some = preview(all);
+      const some = preview(withShelf ? all.filter((entry) => !featured.includes(entry)) : all);
       const link = { c: category.slug };
       const title = el('div', { className: 'head' }, el('h2', {}, navLink(link, {}, category.name)));
       title.append(some.length < all.length ? navLink(link, { className: 'more' }, `See all ${all.length.toLocaleString('en')}`) : el('p', {}, count(all.length, 'entry', 'entries')));
       return el('section', { className: 'group' }, title, grid(some));
     });
-    results.replaceChildren(...(filtered ? [head] : []), ...groups);
+    results.replaceChildren(...(filtered ? [head] : []), ...(withShelf ? [shelfNow()] : []), ...groups);
   } else {
     results.replaceChildren(head, longGrid(shown, atOnce));
   }
@@ -306,7 +398,8 @@ function draw(atOnce = false) {
 let drawnEntry = null;
 
 function neighbours(entry) {
-  const list = isGrouped(view) ? takeTurns(shown.filter((other) => other.slug === entry.slug)) : shown;
+  const onShelf = isGrouped(view) && !view.shot && !view.since && featured.includes(entry);
+  const list = onShelf ? featured : isGrouped(view) ? takeTurns(shown.filter((other) => other.slug === entry.slug)) : shown;
   const at = list.indexOf(entry);
   return at < 0 ? [] : [list[at - 1], list[at + 1]];
 }
