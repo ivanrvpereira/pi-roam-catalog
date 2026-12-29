@@ -37,6 +37,10 @@ While a run is at work the plugin shows its stages, how much of the present one 
 
 The model gets the text of one repository or one entry at a time: no tools, no session, no files. Its answers are checked before they are used. A run asks it at most 300 times, at most 150 of them to judge repositories, those nobody judged yet first. Descriptions take turns: one entry of each repository, then a second of each, so none uses up the requests. The rest waits for the next run. Without a model, or when it fails, new entries wait and old ones keep their description, and the run's result says why it failed. A provider with a changed address or headers, or a compatible endpoint, can't be used here: Pi gives its settings to sessions only.
 
+### Keep descriptions that still fit
+
+Most changes to a README leave its description true. With this setting on, the decision model `gemini-decision-2` gets the present description and the changed text, and says how probable it is that the description is wrong or leaves out a main feature. Only then is it written anew. It needs a model provider that offers that model, such as Radius. When the model fails, descriptions are written anew as without it, and the run's result says why. It is off at first.
+
 ## Without Pi
 
 The collection needs only Node 24 or newer and the programs above. It refuses to work in a folder where the plugin is at work. In a clone:

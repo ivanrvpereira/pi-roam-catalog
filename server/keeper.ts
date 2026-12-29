@@ -33,10 +33,11 @@ import {
 	Running,
 	Settings,
 	SettingsChange,
+	StoredSettings,
 	ToolsFound,
 } from "../own.ts";
 import { catalogPlugin } from "../plugin.ts";
-import { modelAsker } from "./model.ts";
+import { modelAskers } from "./model.ts";
 import { due, isTimeZone, nextMoment } from "./schedule.ts";
 
 const LOOK_EVERY_MS = 30_000;
@@ -48,14 +49,13 @@ const SHOW_EVERY_MS = 500;
 const ONE_RUN = "run";
 
 const KEPT = {
-	settings: Settings,
 	paused: bool(),
 	/** Up to which moment the daily runs are dealt with; 0 before the plugin first ran. */
 	handled: EpochMs,
 	last: nullable(LastRun),
 };
 const Kept = catalogPlugin.document("kept", {
-	schema: obj(KEPT),
+	schema: obj({ settings: StoredSettings, ...KEPT }),
 	version: 1,
 	persist: true,
 	checkpointWhen: () => true,
@@ -72,6 +72,14 @@ const Kept = catalogPlugin.document("kept", {
 		handled: 0 as EpochMs,
 		last: null,
 	}),
+});
+
+const Decider = catalogPlugin.document("decider", {
+	schema: obj({ decider: nullable(str()) }),
+	version: 1,
+	persist: true,
+	checkpointWhen: () => true,
+	initial: () => ({ decider: null }),
 });
 
 const RunResult = obj({ outcome: Outcome, problem: nullable(Fact), report: nullable(Report) });
@@ -94,9 +102,10 @@ const RunJob = catalogPlugin.job("run", {
 });
 
 export const CatalogKeeper = catalogPlugin.local("keeper", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
+		settings: Settings,
 		...KEPT,
 		running: nullable(Running),
 		next: nullable(EpochMs),
@@ -118,17 +127,19 @@ type Live = Omit<Running, "startedAt" | "stage" | "count">;
 export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CatalogKeeper, (_params, self) => {
 		const kept = self.document(Kept);
+		const chosen = self.document(Decider);
 		const tools = self.writable<Static<typeof ToolsFound> | null>(null);
 		/** What else there is to say about the run at work, for as long as it is. */
 		const live = self.writable<Live | null>(null);
 		const log = self.writable<LogLine[]>([]);
-		const askerFor = modelAsker(self);
+		const askers = modelAskers(self);
 
 		const runs = self.job(RunJob, {
 			run: async ({ does, by }, ctx): Promise<RunResult> => {
 				const { settings, last } = kept.value;
 				const signal = ctx.abortSignal;
 				const { model, repo, folder } = settings;
+				const { decider } = chosen.value;
 				let progress: Pick<Progress, "count" | "total" | "asked" | "notes"> & { readonly stage: string } = {
 					stage: does === "publish" ? "publish" : "",
 					count: 0,
@@ -155,7 +166,11 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 						if (signal?.aborted !== true) show();
 					}, SHOW_EVERY_MS);
 				};
-				const collected = toolsFor(folderAt(folder), runProgram, model && askerFor(model, ctx), signal, (line) => {
+				const asking = {
+					askModel: model && askers.model(model, ctx),
+					askDecider: decider === null ? null : askers.decider(decider, ctx),
+				};
+				const collected = toolsFor(folderAt(folder), runProgram, asking, signal, (line) => {
 					lines = [...lines, line].slice(-LINES_SHOWN);
 					showSoon();
 				});
@@ -222,7 +237,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 		};
 
 		return {
-			settings: self.derive([kept], ([{ settings }]) => settings),
+			settings: self.derive([kept, chosen], ([{ settings }, { decider }]) => ({ ...settings, decider })),
 			paused: self.derive([kept], ([{ paused }]) => paused),
 			handled: self.derive([kept], ([{ handled }]) => handled),
 			last: self.derive([kept], ([{ last }]) => last),
@@ -261,7 +276,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return null;
 			},
-			change: async (change, ctx) => {
+			change: async ({ decider, ...change }, ctx) => {
 				if (change.timeZone !== undefined && !isTimeZone(change.timeZone))
 					throw invalid("args", "catalog: no such time zone", { message: messages.message("noTimeZone") });
 				const folder = change.folder?.replace(/^~(?=\/|$)/, homedir());
@@ -269,6 +284,10 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 					throw invalid("args", "catalog: the folder is no full path", {
 						message: messages.message("noFullPath"),
 					});
+				if (decider !== undefined)
+					await chosen.change((draft) => {
+						draft.decider = decider;
+					}, ctx);
 				await kept.change((draft) => {
 					Object.assign(draft.settings, change, folder === undefined ? {} : { folder: normalize(folder) });
 					if (change.time !== undefined || change.timeZone !== undefined) draft.handled = Date.now() as EpochMs;

@@ -2,10 +2,11 @@ import { rmSync } from "node:fs";
 import { build } from "./build.ts";
 import { check, type Failure, type Published } from "./check.ts";
 import { type Curation, isEntryRemoved, readCuration } from "./curation.ts";
+import { type AskDecider, stillFits } from "./decider.ts";
 import { type Candidates, type DirectoryListing, discover } from "./discover.ts";
 import { entriesOf } from "./entries.ts";
 import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
-import { type Folder, folderAt, hash, inTurns, readJson, write, writeList, writeRecords } from "./folder.ts";
+import { type Folder, folderAt, hash, inTurns, pooled, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
 import { type Log, type LogLine, runLog } from "./log.ts";
@@ -13,7 +14,7 @@ import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts
 import { RULES } from "./plugin-rules.ts";
 import { type Note, Problem, reasonOf } from "./problem.ts";
 import { type Repository, repositoryAt } from "./publish.ts";
-import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
+import { type AskModel, AT_ONCE, askAll, FAILURES_IN_A_ROW_MAX, relatedOf, summaryOf } from "./questions.ts";
 import { lookAtTools, type Run, requireTools } from "./run.ts";
 import { secretsIn } from "./secrets.ts";
 import { select } from "./select.ts";
@@ -48,6 +49,8 @@ export type Tools = {
 	readonly now: () => Date;
 	/** `null`: no model chosen; what needs one waits. */
 	readonly askModel: AskModel | null;
+	/** `null`: no description is looked at again; each entry whose text changed gets a new one. */
+	readonly askDecider: AskDecider | null;
 	readonly log: Log;
 	/** Stops a run where it is. */
 	readonly signal?: AbortSignal | undefined;
@@ -56,7 +59,7 @@ export type Tools = {
 export function toolsFor(
 	folder: Folder,
 	run: Run,
-	askModel: AskModel | null,
+	{ askModel, askDecider }: Pick<Tools, "askModel" | "askDecider">,
 	signal?: AbortSignal,
 	heard?: (line: LogLine) => void,
 ): Tools {
@@ -74,6 +77,7 @@ export function toolsFor(
 		},
 		now: () => new Date(),
 		askModel,
+		askDecider,
 		log,
 		signal,
 	};
@@ -105,6 +109,7 @@ export type Updater = {
 };
 
 const MODEL_FAILED = "the model failed";
+const DECIDER_FAILED = "the decision model failed";
 /** Of `MODEL_REQUESTS_MAX`, the most that may go to judging repositories: the rest is for descriptions. */
 const JUDGING_REQUESTS_MAX = 150;
 /** A run that was cut off longer ago than this starts from the beginning. */
@@ -112,7 +117,7 @@ const RESUME_WITHIN_MS = 12 * 3_600_000;
 
 export function updaterAt(root: string, tools: Tools): Updater {
 	const folder = folderAt(root);
-	const { gitHub, repository, pictures, askModel, log, signal } = tools;
+	const { gitHub, repository, pictures, askModel, askDecider, log, signal } = tools;
 	const stateFile = folder.work("run.json");
 	const decisionsFile = folder.site("data", "repos.json");
 	const answersFile = folder.site("data", "answers.json");
@@ -154,6 +159,38 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		if (notes.some((each) => each.kind === kind && each.about === about)) return;
 		log.say(`${kind}: ${about}`);
 		change({ notes: [...notes, { kind, about }] });
+	};
+
+	/** Keeps the descriptions in `kept` that still fit the changed text of their entries, and answers the other entries. */
+	const withoutFitting = async (
+		open: readonly PicturedEntry[],
+		kept: Record<string, StoredAnswer>,
+		ask: AskDecider,
+	): Promise<PicturedEntry[]> => {
+		const fitting = new Set<string>();
+		const changed = open.filter(({ id }) => kept[id] !== undefined);
+		let failure: string | null = null;
+		let failedInARow = 0;
+		await pooled(changed, AT_ONCE, async ({ id, question, textHash }) => {
+			if (failedInARow >= FAILURES_IN_A_ROW_MAX) return;
+			const answer = kept[id]!;
+			try {
+				const fits = await stillFits(ask, answer.summary, question);
+				failedInARow = 0;
+				log.say(fits ? `still fits ${id}` : `to describe anew ${id}`);
+				if (!fits) return;
+				kept[id] = { ...answer, textHash };
+				writeRecords(answersFile, kept);
+				fitting.add(id);
+			} catch (error) {
+				failure = reasonOf(error, signal);
+				failedInARow += 1;
+				log.say(`not looked at again ${id}: ${failure}`);
+			}
+		});
+		signal?.throwIfAborted();
+		if (failure !== null) note(DECIDER_FAILED, failure);
+		return open.filter(({ id }) => !fitting.has(id));
 	};
 
 	const stages: Record<Stage, (repo: string, count: Count, allowDrop: boolean) => Promise<Result | null>> = {
@@ -275,8 +312,9 @@ export function updaterAt(root: string, tools: Tools): Updater {
 		async describe(_repo, count) {
 			const before = answers();
 			const listed = entries();
-			const { kept, open } = answersFor(listed, before);
+			const { kept, open: unanswered } = answersFor(listed, before);
 			for (const { id } of keptEntries()) if (before[id] !== undefined) kept[id] = before[id];
+			const open = askDecider === null ? unanswered : await withoutFitting(unanswered, kept, askDecider);
 			if (open.length > 0 && askModel !== null) {
 				// In every turn, entries that wait for their first description come before those that only change.
 				const waitingFirst = open.toSorted(

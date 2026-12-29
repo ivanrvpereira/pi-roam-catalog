@@ -33,7 +33,9 @@ const { values, positionals } = parseArgs({
 });
 const [command = ""] = positionals;
 const folder = folderAt(values.folder);
-const tools = toolsFor(folder, runProgram, null, undefined, ({ text }) => console.error(text));
+const tools = toolsFor(folder, runProgram, { askModel: null, askDecider: null }, undefined, ({ text }) =>
+	console.error(text),
+);
 const updater = updaterAt(folder.root, tools);
 
 try {

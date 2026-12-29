@@ -181,6 +181,33 @@ describe("a run", () => {
 		assert.equal(givesTools(seen), false);
 	});
 
+	it("asks the decision model whether a description still fits a changed text, and says when nobody offers it", async () => {
+		const changedRun = async (text: string, decider: string) => {
+			gitHubHas([plugin("ann/one", { files: { "README.md": text } })]);
+			searched(["ann/one"]);
+			testModel().requests.length = 0;
+			testModel().decisions.length = 0;
+			await setUp(server, { decider });
+			const before = await withCatalog(server, async (catalog) => catalog.last.value?.startedAt);
+			await runNow();
+			return eventually(async () => {
+				const last = await lastRun(server);
+				return last.startedAt !== before && last;
+			});
+		};
+		const first = await changedRun("# One", "faux-classifier");
+		assert.deepEqual([first.outcome, testModel().requests.length, testModel().decisions.length], ["ready", 1, 0]);
+		await changedRun("# One, better", "faux-classifier");
+		const [{ model, key, context: seen }] = testModel().decisions as [TestModel["decisions"][number]];
+		assert.deepEqual([model, key, seen.state.readme], ["faux-classifier", "test", "# One, better"]);
+		assert.deepEqual([testModel().requests.length, testModel().decisions.length], [0, 1]);
+		const { report } = await changedRun("# One, best", "nobody-has-it");
+		assert.equal(testModel().requests.length, 1);
+		assert.deepEqual(report?.notes, [
+			{ kind: "the decision model failed", about: "no model provider of this Pi offers nobody-has-it" },
+		]);
+	});
+
 	it("starts by itself at its time, with no page and no session", async (t) => {
 		const tomorrow = Date.now() + 86_400_000;
 		searched(["ann/one"], tomorrow);

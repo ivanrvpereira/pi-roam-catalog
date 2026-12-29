@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
+import type { AskDecider } from "../collect/decider.ts";
 import { PLUGINS_MAX } from "../collect/fetch.ts";
 import type { GitHub } from "../collect/github.ts";
 import { Problem } from "../collect/problem.ts";
@@ -383,6 +384,91 @@ describe("the next run", () => {
 		await update();
 		assert.deepEqual(ids(), ["ann/one#"]);
 		assert.deepEqual([w.factsAsked, w.read, w.asked], [[], [], []]);
+	});
+});
+
+describe("a decision model, asked about entries whose text changed,", () => {
+	/** Answers with these probabilities, and notes the summary and text it was asked about. */
+	const decider = (answer: Record<string, number>) => {
+		const seen: Record<string, string>[] = [];
+		const askDecider: AskDecider = async ({ state }) => {
+			seen.push({ ...state });
+			return answer;
+		};
+		return { seen, askDecider };
+	};
+	const changed = async () => {
+		w = world(plugin("ann/one"));
+		await update();
+		forget();
+		w.repos[0]!.files["README.md"] = "# One\n\nIt counts better.";
+	};
+
+	it("keeps a description that still fits, and isn't asked again until the text changes", async () => {
+		await changed();
+		const { seen, askDecider } = decider({ wrong: 0.02, missing: 0.3 });
+		const { notes } = await update({ ...w.tools(), askDecider });
+		assert.deepEqual(seen, [
+			{
+				summary: "Counts the things you own.",
+				title: "The one",
+				description: "Counts things.",
+				readme: "# One\n\nIt counts better.",
+			},
+		]);
+		assert.deepEqual([w.asked, notes], [[], []]);
+		assert.equal(readCatalog(w)[0]!.summary, "Counts the things you own.");
+		await update({ ...w.tools(), askDecider });
+		assert.deepEqual([seen.length, w.asked], [1, []]);
+	});
+
+	for (const [what, answer] of [
+		["says something that is no longer true", { wrong: 0.1, missing: 0 }],
+		["leaves out a main feature", { wrong: 0, missing: 0.7 }],
+	] as const)
+		it(`has one written anew that ${what}`, async () => {
+			await changed();
+			await update({ ...w.tools(), askDecider: decider(answer).askDecider });
+			assert.deepEqual(w.asked, ["The one"]);
+		});
+
+	it("isn't asked about a new entry", async () => {
+		w = world(plugin("ann/one"));
+		const { seen, askDecider } = decider({ wrong: 0, missing: 0 });
+		await update({ ...w.tools(), askDecider });
+		assert.deepEqual([seen, w.asked], [[], ["The one"]]);
+	});
+
+	it("leaves room for new entries by what it keeps, and needs no other model for that", async () => {
+		await changed();
+		const { askDecider } = decider({ wrong: 0, missing: 0 });
+		const { notes } = await update({ ...w.tools(null), askDecider });
+		assert.deepEqual(notes, []);
+	});
+
+	for (const [what, askDecider] of [
+		["fails", (): never => assert.fail("no credit left")],
+		["gives no usable answer", async () => ({ wrong: 0 })],
+	] as const)
+		it(`that ${what} lets descriptions be written anew as without it, and the result says so`, async () => {
+			await changed();
+			const { notes } = await update({ ...w.tools(), askDecider });
+			assert.deepEqual(w.asked, ["The one"]);
+			assert.equal(notes[0]?.kind, "the decision model failed");
+		});
+
+	it("isn't asked any more in a run once it failed often", async () => {
+		const names = Array.from({ length: 30 }, (_, at) => `ann/plugin-${at}`);
+		w = world(...names.map((name) => plugin(name)));
+		await update();
+		for (const repo of w.repos) repo.files["README.md"] = "# Changed";
+		let calls = 0;
+		const askDecider = async () => {
+			calls += 1;
+			throw new Error("no credit left");
+		};
+		await update({ ...w.tools(), askDecider });
+		assert.ok(calls < 15, `${calls} calls`);
 	});
 });
 

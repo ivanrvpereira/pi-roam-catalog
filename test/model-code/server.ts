@@ -3,6 +3,8 @@ import type { ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { type AssistantMessage, createAssistantMessageEventStream } from "@earendil-works/pi-roam/v1/server";
 import { ModelProviderTypes } from "@earendil-works/pi-roam/v1/server/providers";
 
+type ClassifierContext = Parameters<NonNullable<Provider<Api>["classify"]>>[1];
+
 export type SeenRequest = {
 	readonly model: string;
 	readonly key: string | undefined;
@@ -11,8 +13,12 @@ export type SeenRequest = {
 };
 
 /** What this model was asked, and what the test in the same process wants of it. */
-export type TestModel = { readonly requests: SeenRequest[]; isFailing: boolean };
-const testModel: TestModel = { requests: [], isFailing: false };
+export type TestModel = {
+	readonly requests: SeenRequest[];
+	readonly decisions: (Omit<SeenRequest, "context"> & { readonly context: ClassifierContext })[];
+	isFailing: boolean;
+};
+const testModel: TestModel = { requests: [], decisions: [], isFailing: false };
 Object.assign(globalThis, { testModel });
 
 const ANSWER = JSON.stringify({
@@ -27,6 +33,17 @@ const provider = {
 	name: "Faux",
 	auth: {},
 	getModels: () => [],
+	classify: async (model, context, options) => {
+		testModel.decisions.push({ model: model.id, key: options?.apiKey, context });
+		return {
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			answers: { wrong: { type: "bool", probability: 0.01 }, missing: { type: "bool", probability: 0.2 } },
+			stopReason: "stop",
+			timestamp: 0,
+		};
+	},
 	streamSimple: (model, context, options) => {
 		if (testModel.isFailing) throw new Error("no credit left");
 		testModel.requests.push({ model: model.id, key: options?.apiKey, context });

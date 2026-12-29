@@ -8,6 +8,7 @@
 - A search shows the best match first. Without one, repositories take turns by their stars.
 - The Pi Roam plugin that updates it every day: collects, describes, checks and publishes.
 - The plugin shows a run at work: its stage, how far it is, its model, problems as they come up, and its log.
+- A decision model can say which descriptions still fit a changed text, so that only the others are written anew.
 - Install commands keep the branch, tag or version their author names.
 - `submissions.txt`: repositories people suggest in a pull request, which a check looks at.
 - Plugins in repositories older than Pi Roam are found and listed too, without the repository itself.
