@@ -7,7 +7,7 @@ A searchable page of the public plugins, themes and projects for Pi Roam: **[iva
 
 [![The catalogue: categories on the left, plugins with pictures and short summaries on the right](docs/screenshot.webp)](https://ivanrvpereira.github.io/pi-roam-catalog/)
 
-It is unofficial and not made or approved by Earendil. **Being listed doesn't mean that a plugin was reviewed or is safe:** look at its code before you install it. An AI model writes the categories, summaries and tags from each project's own text, so they can be wrong.
+It is unofficial and not made or approved by Earendil. **Being listed doesn't mean that a plugin was reviewed or is safe:** look at its code before you install it. The featured plugins at the top are ones the maintainer tried and picked, which is no safety review. An AI model writes the categories, summaries and tags from each project's own text, so they can be wrong.
 
 ## Ask your agent
 

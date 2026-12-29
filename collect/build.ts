@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync 
 import { join } from "node:path";
 import type { Curation } from "./curation.ts";
 import { entryProblems, isPictureAddress, isPictureFile } from "./entry-problems.ts";
+import { featuredOf } from "./featured.ts";
 import { type Folder, pooled, write, writeList } from "./folder.ts";
 import { RULES } from "./plugin-rules.ts";
 import { type Note, reasonOf } from "./problem.ts";
@@ -106,7 +107,8 @@ export async function build(
 		for (const name of readdirSync(folder.site("images")))
 			if (!images.has(`images/${name}`)) rmSync(folder.site("images", name));
 	writeList(folder.site("data", "catalog.json"), shown);
-	write(folder.site("data.js"), `${PAGE_DATA}${JSON.stringify({ asOf, entries: shown })};\n`);
+	const featured = featuredOf(curation, shown, note);
+	write(folder.site("data.js"), `${PAGE_DATA}${JSON.stringify({ asOf, featured, entries: shown })};\n`);
 }
 
 async function thumbOf(folder: Folder, picture: Picture, pictures: Pictures): Promise<string | null> {

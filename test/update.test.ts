@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
+import { PAGE_DATA } from "../collect/build.ts";
 import type { AskDecider, Deciders } from "../collect/decider.ts";
 import { PLUGINS_MAX } from "../collect/fetch.ts";
 import type { GitHub } from "../collect/github.ts";
@@ -601,6 +602,69 @@ describe("pictures", () => {
 		w.repos = [withPicture(null)];
 		await update();
 		assert.deepEqual(kept(), []);
+	});
+});
+
+describe("featured plugins", () => {
+	const featured = () => {
+		const page = readFileSync(w.folder.site("data.js"), "utf8");
+		return JSON.parse(page.slice(PAGE_DATA.length, page.lastIndexOf(";"))).featured;
+	};
+	const suiteOf = (...names: string[]) =>
+		suite("ann/suite", Object.assign({}, ...names.map((name) => inFolder(name, `ann.${name}`))), { stars: 700 });
+	const whole = {
+		title: "The suite",
+		summary: "Everything at once.",
+		category: "Agents & orchestration",
+		install: "npx suite",
+		picture: { path: "pictures/chat.png", alt: "A chat", width: 1280, height: 800 },
+	};
+
+	it("are on the page in the order of the file, whatever their stars", async () => {
+		w = world(plugin("ann/one", { stars: 9 }), plugin("ann/two"), suiteOf("a", "b"));
+		curate(w, "featured.json", [{ repo: "ann/two" }, { repo: "Ann/Suite", path: "b" }, { repo: "ann/one" }]);
+		const { failures, notes } = await update();
+		assert.deepEqual([failures, notes, featured()], [[], [], ["ann/two#", "ann/suite#b", "ann/one#"]]);
+	});
+
+	it("that aren't listed are left out and noted, and the others stay", async () => {
+		w = world(plugin("ann/one"), plugin("ann/two"));
+		curate(w, "removed.json", [{ repo: "ann/two", why: "asked by the author" }]);
+		curate(w, "featured.json", [{ repo: "ann/two" }, { repo: "ann/new", whole }, { repo: "ann/one" }]);
+		const { failures, notes } = await update();
+		assert.deepEqual([failures, featured()], [[], ["ann/one#"]]);
+		assert.deepEqual(notes, [
+			{ kind: "featured plugin left out", about: "ann/two: not listed" },
+			{ kind: "featured plugin left out", about: "ann/new: not listed" },
+		]);
+	});
+
+	it("may stand for a whole repository, with a title, picture and command of their own", async () => {
+		w = world(suiteOf("a", "b"));
+		curate(w, "featured.json", [{ repo: "ann/suite", whole }]);
+		assert.deepEqual((await update()).failures, []);
+		const [suite] = featured();
+		assert.deepEqual(
+			[suite.id, suite.url, suite.title, suite.summary, suite.stars, suite.install, suite.thumb],
+			[
+				"ann/suite",
+				"https://github.com/ann/suite",
+				"The suite",
+				"Everything at once.",
+				700,
+				"npx suite",
+				"https://raw.githubusercontent.com/ann/suite/HEAD/pictures/chat.png",
+			],
+		);
+		assert.deepEqual(ids(), ["ann/suite#a", "ann/suite#b"], "the catalogue itself lists only plugins");
+	});
+
+	it("that stand for a repository in no category the page knows are left out and noted", async () => {
+		w = world(suiteOf("a", "b"));
+		curate(w, "featured.json", [{ repo: "ann/suite", whole: { ...whole, category: "Suites" } }]);
+		const { failures, notes } = await update();
+		assert.deepEqual([failures, featured()], [[], []]);
+		assert.deepEqual(notes, [{ kind: "featured plugin left out", about: "ann/suite: no category" }]);
 	});
 });
 
