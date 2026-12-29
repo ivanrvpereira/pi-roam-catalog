@@ -288,8 +288,7 @@ function shelfNow() {
     paint();
     drawArrows();
   }).observe(wall);
-  const title = el('div', {}, el('h2', {}, `${entries.length.toLocaleString('en')} to choose from. Start with these.`), el('p', {}, 'Tried and picked by hand. Not a safety review.'));
-  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, title, arrows), wall);
+  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, el('h2', {}, 'Featured'), arrows), wall);
   return shelf;
 }
 
