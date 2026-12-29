@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NO_DECIDERS } from "../collect/decider.ts";
 import { type Folder, folderAt, write } from "../collect/folder.ts";
 import type { GitHub, Unanswered } from "../collect/github.ts";
 import { runLog } from "../collect/log.ts";
@@ -186,6 +187,7 @@ export function world(...repos: Repo[]): World {
 			fetchJson: async () => ({ objects: [] }),
 			now: () => new Date("2026-12-28T03:00:00Z"),
 			askModel,
+			deciders: NO_DECIDERS,
 			log: runLog(made.folder),
 		}),
 		close: () => rmSync(root, { recursive: true, force: true }),

@@ -18,6 +18,7 @@ import {
 	sleep,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { DECIDERS, NO_DECIDERS } from "../collect/decider.ts";
 import { type LogLine as Line, readLog } from "../collect/log.ts";
 import { Problem } from "../collect/problem.ts";
 import { lookAtTools, runProgram } from "../collect/run.ts";
@@ -36,7 +37,7 @@ import {
 	ToolsFound,
 } from "../own.ts";
 import { catalogPlugin } from "../plugin.ts";
-import { modelAsker } from "./model.ts";
+import { modelAskers } from "./model.ts";
 import { due, isTimeZone, nextMoment } from "./schedule.ts";
 
 const LOOK_EVERY_MS = 30_000;
@@ -122,7 +123,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 		/** What else there is to say about the run at work, for as long as it is. */
 		const live = self.writable<Live | null>(null);
 		const log = self.writable<LogLine[]>([]);
-		const askerFor = modelAsker(self);
+		const askers = modelAskers(self);
 
 		const runs = self.job(RunJob, {
 			run: async ({ does, by }, ctx): Promise<RunResult> => {
@@ -155,10 +156,16 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 						if (signal?.aborted !== true) show();
 					}, SHOW_EVERY_MS);
 				};
-				const collected = toolsFor(folderAt(folder), runProgram, model && askerFor(model, ctx), signal, (line) => {
-					lines = [...lines, line].slice(-LINES_SHOWN);
-					showSoon();
-				});
+				const collected = toolsFor(
+					folderAt(folder),
+					runProgram,
+					model && askers.model(model, ctx),
+					signal,
+					(line) => {
+						lines = [...lines, line].slice(-LINES_SHOWN);
+						showSoon();
+					},
+				);
 				const { say } = collected.log;
 				const ended = (result: RunResult): RunResult => {
 					const { outcome, problem } = result;
@@ -169,9 +176,18 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				say(
 					`run: ${does} started ${by === "schedule" ? "at its time" : "by hand"}, ${model === null ? "without a model" : `with ${model.model}, thinking ${model.thinking}`}`,
 				);
-				const updater = updaterAt(folder, collected);
 				let report = does === "publish" ? (last?.report ?? null) : null;
 				try {
+					const decider = async (id: string) => {
+						const ask = await askers.decider(id, ctx);
+						if (ask === null) say(`run: no provider offers ${id}`);
+						return ask;
+					};
+					const deciders =
+						does === "publish"
+							? NO_DECIDERS
+							: { judging: await decider(DECIDERS.judging), describing: await decider(DECIDERS.describing) };
+					const updater = updaterAt(folder, { ...collected, deciders });
 					if (does === "update") {
 						tools.set(await lookAtTools(runProgram, signal));
 						const result = await updater.update(repo, (now) => {

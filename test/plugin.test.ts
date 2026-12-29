@@ -53,7 +53,8 @@ const copyOf = (name: string, folder: string) => {
 	cpSync(from, join(copies, name), { recursive: true, filter });
 	return join(copies, name);
 };
-const PLUGINS = [copyOf("catalog", ".."), copyOf("model-code", "model-code"), TEST_MODEL_PROVIDER];
+/** The model code's folder comes before the test model provider's, so its definitions of models hold. */
+const PLUGINS = [copyOf("catalog", ".."), copyOf("a-model-code", "model-code"), TEST_MODEL_PROVIDER];
 after(() => rmSync(copies, { recursive: true, force: true }));
 const REPO = "someone/catalogue";
 const ADDRESS = "/?app=ivanrvpereira.catalog.app";
@@ -179,6 +180,40 @@ describe("a run", () => {
 		const tool = { name: "bash", description: "Runs a command", parameters: {} };
 		assert.equal(givesTools(normalizeContext({ systemPrompt: "", messages: [], tools: [tool] })), true);
 		assert.equal(givesTools(seen), false);
+	});
+
+	it("asks decision models first, by themselves, and the other model for the rest", async () => {
+		testModel().offered.push("jev", "gemini-decision-2");
+		const run = async (readme: string) => {
+			gitHubHas([{ repo: "ann/notes", createdAt: "2026-12-20T10:00:00Z", files: { "README.md": readme } }]);
+			searched(["ann/notes"]);
+			testModel().requests.length = 0;
+			testModel().decisions.length = 0;
+			const before = await withCatalog(server, async (catalog) => catalog.last.value?.startedAt);
+			await runNow();
+			await eventually(async () => (await lastRun(server)).startedAt !== before);
+			const { requests, decisions } = testModel();
+			return {
+				described: requests.length,
+				decided: decisions.map(({ model, key, context }) => [model, key, Object.keys(context.questions)]),
+				notes: (await lastRun(server)).report?.notes,
+			};
+		};
+		await setUp(server);
+		const related = ["jev", "test", ["related"]];
+		assert.deepEqual(await run("# On Pi Roam"), { described: 1, decided: [related], notes: [] });
+		const fits = ["gemini-decision-2", "test", ["wrong", "missing"]];
+		assert.deepEqual(await run("# On Pi Roam\n\nMore."), { described: 0, decided: [fits], notes: [] });
+	});
+
+	it("works without decision models where no provider offers them, and has nothing to complain about", async () => {
+		searched(["ann/one"]);
+		await setUp(server);
+		await runNow();
+		const { outcome, report } = await lastRun(server);
+		assert.deepEqual([outcome, report?.notes, testModel().requests.length], ["ready", [], 1]);
+		const log = await withCatalog(server, async (catalog) => catalog.log.value.map(({ text }) => text));
+		assert.ok(log.includes("run: no provider offers jev"), log.join("\n"));
 	});
 
 	it("starts by itself at its time, with no page and no session", async (t) => {

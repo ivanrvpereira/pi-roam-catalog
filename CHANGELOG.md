@@ -9,6 +9,7 @@
 - Featured plugins at the top of the page, picked by hand in `curation/featured.json`.
 - The Pi Roam plugin that updates it every day: collects, describes, checks and publishes.
 - The plugin shows a run at work: its stage, how far it is, its model, problems as they come up, and its log.
+- Decision models can settle which repositories are clearly about Pi Roam or not, and which descriptions still fit a changed text. The model does the rest.
 - Install commands keep the branch, tag or version their author names.
 - `submissions.txt`: repositories people suggest in a pull request, which a check looks at.
 - Plugins in repositories older than Pi Roam are found and listed too, without the repository itself.

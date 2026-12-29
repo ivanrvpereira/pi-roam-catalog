@@ -7,9 +7,9 @@ What a run reads, decides, checks and publishes, how the page orders entries, an
 1. `prepare`: updates the working copy and its hand-made decisions, also when a run goes on.
 2. `discover`: searches GitHub, npm and [pi-roam-directory](https://github.com/exomoon0/pi-roam-directory).
 3. `gate`: decides by removal list, visibility and the dates a repository was made and last pushed to before any file is read. Then it looks for evidence in the repositories that nothing says anything about yet.
-4. `judge`: asks the model about repositories that don't show whether they have to do with Pi Roam. Unsure means out.
+4. `judge`: asks the model about repositories that don't show whether they have to do with Pi Roam. Unsure means out. A decision model settles the clear ones before.
 5. `fetch`: reads the repositories that changed and chooses the pictures.
-6. `describe`: asks the model about entries that are new or whose own text changed.
+6. `describe`: asks the model about entries that are new or whose own text changed. A decision model first looks at the changed ones, and those whose description still fits keep it.
 7. `build`: writes the page into `site/`.
 8. `check`: looks at the result.
 
@@ -71,7 +71,7 @@ A removal wins over everything else, also after the repository is renamed. While
 ## Limits
 
 - Of one repository, a run reads at most 500 plugins and 10 MB of text, no file of 400 kB or more, and 10,000 characters of a README's line. Pictures over 40 megapixels or 1,000 frames aren't opened.
-- A run asks the model at most 300 times. What is left waits for the next run.
+- A run asks the model at most 300 times. What is left waits for the next run. Questions to decision models don't count: there is at most one for each unclear repository and each entry whose text changed.
 - GitHub's search doesn't find everything and gives at most 1,000 results for a query. A new plugin can take days to appear.
 - GitHub limits code searches to 10 a minute, so a run takes several minutes.
 - A fork is listed only after it is named in `curation/repos.json`.
