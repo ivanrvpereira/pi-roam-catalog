@@ -27,7 +27,10 @@ const date = (iso) => (iso ? day.format(new Date(iso)) : 'unknown');
 const UNSORTED = 'Not sorted yet';
 const slug = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
-const entries = catalog ? catalog.entries : [];
+const picked = (catalog && catalog.featured) || [];
+/** Among them those that stand for a whole repository, whose id is the repository's name. */
+const entries = catalog ? [...catalog.entries, ...picked.filter((one) => typeof one !== 'string')] : [];
+const isWhole = (entry) => entry.id === entry.repo;
 const byId = new Map();
 const repos = new Map();
 const categories = new Map();
@@ -39,13 +42,18 @@ for (const entry of entries) {
   entry.first = entry.images[0];
   byId.set(entry.id, entry);
   if (!repos.has(entry.repo)) repos.set(entry.repo, []);
-  repos.get(entry.repo).push(entry);
+  if (!isWhole(entry)) repos.get(entry.repo).push(entry);
   if (!categories.has(entry.slug)) categories.set(entry.slug, { slug: entry.slug, name: entry.categoryName, total: 0 });
   categories.get(entry.slug).total += 1;
 }
+/** Picked by hand, in that order. They are in this category beside their own. */
+const FEATURED = 'featured';
+const featured = picked.flatMap((one) => byId.get(typeof one === 'string' ? one : one.id) || []);
+const isIn = (entry, category) => (category === FEATURED ? featured.includes(entry) : entry.slug === category);
 const search = searchIn(entries);
 const isLast = (category) => (category.name === UNSORTED ? 2 : /^other\b/i.test(category.name) ? 1 : 0);
 const categoryList = [...categories.values()].sort((a, b) => isLast(a) - isLast(b) || b.total - a.total || a.name.localeCompare(b.name));
+if (featured.length) categories.set(FEATURED, { slug: FEATURED, name: 'Featured', total: featured.length });
 const largest = Math.max(1, ...categoryList.map((category) => category.total));
 
 const inRepo = (repo) => {
@@ -64,7 +72,7 @@ const SORTS = {
   name: sortedBy((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true })),
 };
 const isSearch = (view) => Boolean(words(view.q));
-const sortOf = (view) => view.sort || (isSearch(view) ? 'best' : 'stars');
+const sortOf = (view) => view.sort || (isSearch(view) ? 'best' : view.c === FEATURED ? 'picked' : 'stars');
 
 function readView() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -115,8 +123,7 @@ const navLink = (change, props, ...children) => {
 
 const cards = new Map();
 
-function card(entry) {
-  if (cards.has(entry.id)) return cards.get(entry.id);
+function entryLink(entry) {
   const link = el('a', { href: hashOf({ e: entry.id }) }, entry.title);
   link.dir = 'auto';
   link.addEventListener('click', (event) => {
@@ -124,8 +131,15 @@ function card(entry) {
     event.preventDefault();
     go({ e: entry.id });
   });
+  return link;
+}
+
+function card(entry) {
+  if (cards.has(entry.id)) return cards.get(entry.id);
+  const link = entryLink(entry);
   const meta = el('p', { className: 'meta' });
-  const node = el('li', { className: 'item' }, el('h3', {}, link), el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
+  const badge = featured.includes(entry) ? el('span', { className: 'badge' }, 'Featured') : null;
+  const node = el('li', { className: 'item' }, el('h3', {}, link), badge, el('p', { className: 'say', dir: 'auto' }, entry.says), meta);
   if (entry.thumb) {
     const { width, height } = entry.first;
     const wide = width / height > 2.6;
@@ -146,7 +160,7 @@ function card(entry) {
 }
 
 function metaOf(entry, sort) {
-  const shared = repos.get(entry.repo).length > 1;
+  const shared = !isWhole(entry) && repos.get(entry.repo).length > 1;
   const stars = el('span', {}, el('span', { ariaHidden: 'true' }, '★ '), el('span', { className: 'hidden' }, 'Stars: '), entry.stars.toLocaleString('en'), shared ? ` for ${inRepo(entry.repo)}` : '');
   const parts = [entry.author, stars];
   if (sort === 'new') parts.unshift(`Created ${date(entry.createdAt)}`);
@@ -202,9 +216,86 @@ function preview(list) {
   return [...some.filter((entry) => entry.thumb), ...some.filter((entry) => !entry.thumb)];
 }
 
+/* Featured plugins: a row that scrolls, on a wall of squares */
+
+const SQUARE = 12;
+
+/** Fills the wall with the catalogue's colours: a hue for each category, and stronger where an entry has more stars. */
+function paintWall(canvas, isDark) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width || !height) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const squares = categoryList.flatMap((category, at) => byStars(entries.filter((entry) => entry.slug === category.slug))
+    .map((entry) => ({ hue: 360 - (170 * at) / categoryList.length, strength: 0.22 + 0.7 * Math.min(1, Math.log1p(entry.stars) / 5) })));
+  const context = canvas.getContext('2d');
+  context.scale(scale, scale);
+  const across = Math.ceil(width / SQUARE);
+  const down = Math.ceil(height / SQUARE);
+  for (let at = 0; at < across * down; at += 1) {
+    const { hue, strength } = squares[Math.floor((at / (across * down)) * squares.length)];
+    context.globalAlpha = strength;
+    context.fillStyle = `oklch(${isDark ? '0.76 0.13' : '0.5 0.15'} ${hue})`;
+    context.fillRect(Math.floor(at / down) * SQUARE, (at % down) * SQUARE, SQUARE - 2, SQUARE - 2);
+  }
+}
+
+function tile(entry) {
+  const node = el('li', { className: 'tile' }, el('div', { className: 'words' }, el('h3', {}, entryLink(entry)), el('p', { className: 'say', dir: 'auto' }, entry.says), el('p', { className: 'meta' }, ...metaOf(entry))));
+  if (!entry.thumb) return node;
+  const picture = el('img', { loading: 'lazy', decoding: 'async', alt: '', src: imagePath(entry.thumb) });
+  if (entry.first.width / entry.first.height > 2.2) picture.className = 'wide';
+  picture.addEventListener('error', () => {
+    picture.remove();
+    node.classList.remove('pic');
+  });
+  node.classList.add('pic');
+  node.prepend(picture);
+  return node;
+}
+
+let shelf = null;
+
+function shelfNow() {
+  if (shelf) return shelf;
+  const row = el('ul', { className: 'row' }, ...featured.map(tile));
+  const arrow = (name, sign, way) => {
+    const button = el('button', { type: 'button', ariaLabel: name }, sign);
+    button.addEventListener('click', () => {
+      const [one, two] = row.children;
+      const step = two ? two.offsetLeft - one.offsetLeft : row.clientWidth;
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      row.scrollBy({ left: way * step * Math.max(1, Math.floor(row.clientWidth / step)), behavior });
+    });
+    return button;
+  };
+  const back = arrow('Previous featured plugins', '←', -1);
+  const on = arrow('More featured plugins', '→', 1);
+  const arrows = el('div', { className: 'arrows' }, back, on);
+  const drawArrows = () => {
+    const most = row.scrollWidth - row.clientWidth;
+    arrows.hidden = most < 2;
+    back.disabled = row.scrollLeft < 2;
+    on.disabled = row.scrollLeft > most - 2;
+  };
+  row.addEventListener('scroll', drawArrows, { passive: true });
+  const canvas = el('canvas', { ariaHidden: 'true' });
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const paint = () => paintWall(canvas, dark.matches);
+  dark.addEventListener('change', paint);
+  const wall = el('div', { className: 'wall' }, canvas, row);
+  new ResizeObserver(() => {
+    paint();
+    drawArrows();
+  }).observe(wall);
+  shelf = el('section', { className: 'shelf', ariaLabel: 'Featured plugins' }, el('div', { className: 'top' }, el('h2', {}, navLink({ c: FEATURED }, {}, 'Featured')), arrows), wall);
+  return shelf;
+}
+
 function passes(entry, since) {
   if (view.shot && !entry.thumb) return false;
-  if (view.repo && entry.repo !== view.repo) return false;
+  if (view.repo && (entry.repo !== view.repo || isWhole(entry))) return false;
   return !since || entry.pushedAt >= since;
 }
 
@@ -212,6 +303,7 @@ function passes(entry, since) {
 function inOrder(list) {
   const sort = sortOf(view);
   if (sort === 'best') return list;
+  if (sort === 'picked') return featured.filter((entry) => list.includes(entry));
   const sorted = SORTS[sort](list);
   return sort === 'stars' && !isSearch(view) && !view.repo ? takeTurns(sorted) : sorted;
 }
@@ -225,6 +317,7 @@ function drawRail(counts, total) {
   };
   $('rail').replaceChildren(
     row({ c: '' }, 'All categories', total, 'all', 0),
+    ...(featured.length ? [row({ c: FEATURED }, 'Featured', counts.get(FEATURED) || 0, 'all', 0)] : []),
     ...categoryList.map((category) => {
       const n = counts.get(category.slug) || 0;
       return row({ c: category.slug }, category.name, n, n ? '' : 'none', n / largest);
@@ -252,18 +345,21 @@ function drawList(atOnce) {
   const found = search(view.q).filter((entry) => passes(entry, since));
   const counts = new Map();
   for (const entry of found) counts.set(entry.slug, (counts.get(entry.slug) || 0) + 1);
+  counts.set(FEATURED, found.filter((entry) => isIn(entry, FEATURED)).length);
   drawRail(counts, found.length);
 
   const grouped = isGrouped(view);
   const filtered = view.q || view.shot || view.since || view.repo;
-  shown = grouped ? found : inOrder(view.c ? found.filter((entry) => entry.slug === view.c) : found);
+  shown = grouped ? found : inOrder(view.c ? found.filter((entry) => isIn(entry, view.c)) : found);
   offer('', !view.c && !view.q && !view.repo);
   offer('best', isSearch(view));
+  offer('picked', view.c === FEATURED && !isSearch(view));
   $('sort').value = grouped ? '' : sortOf(view);
   $('since').value = view.since;
   $('shot').checked = Boolean(view.shot);
   if (document.activeElement !== $('q') || words($('q').value) !== words(view.q)) $('q').value = view.q;
 
+  results.classList.toggle('picks', view.c === FEATURED);
   const name = view.c ? categories.get(view.c).name : view.repo ? view.repo : view.q ? `“${view.q.trim()}”` : 'All plugins';
   const head = el('div', { className: 'head' }, el('h2', { dir: 'auto' }, name));
   const about = [count(shown.length, 'entry', 'entries')];
@@ -276,15 +372,16 @@ function drawList(atOnce) {
   if (!shown.length) {
     results.replaceChildren(head, el('p', { className: 'empty' }, 'Nothing matches. Try fewer words, another category or fewer filters.'));
   } else if (grouped) {
+    const withShelf = !filtered && featured.length > 0;
     const groups = categoryList.filter((category) => counts.has(category.slug)).map((category) => {
       const all = found.filter((entry) => entry.slug === category.slug);
-      const some = preview(all);
+      const some = preview(withShelf ? all.filter((entry) => !featured.includes(entry)) : all);
       const link = { c: category.slug };
       const title = el('div', { className: 'head' }, el('h2', {}, navLink(link, {}, category.name)));
       title.append(some.length < all.length ? navLink(link, { className: 'more' }, `See all ${all.length.toLocaleString('en')}`) : el('p', {}, count(all.length, 'entry', 'entries')));
       return el('section', { className: 'group' }, title, grid(some));
     });
-    results.replaceChildren(...(filtered ? [head] : []), ...groups);
+    results.replaceChildren(...(filtered ? [head] : []), ...(withShelf ? [shelfNow()] : []), ...groups);
   } else {
     results.replaceChildren(head, longGrid(shown, atOnce));
   }
@@ -306,7 +403,8 @@ function draw(atOnce = false) {
 let drawnEntry = null;
 
 function neighbours(entry) {
-  const list = isGrouped(view) ? takeTurns(shown.filter((other) => other.slug === entry.slug)) : shown;
+  const onShelf = isGrouped(view) && !view.shot && !view.since && featured.includes(entry);
+  const list = onShelf ? featured : isGrouped(view) ? takeTurns(shown.filter((other) => other.slug === entry.slug)) : shown;
   const at = list.indexOf(entry);
   return at < 0 ? [] : [list[at - 1], list[at + 1]];
 }
@@ -356,7 +454,7 @@ function drawInfo(entry) {
   const siblings = repos.get(entry.repo);
   const parts = [
     el('h2', { id: 'entry-title', dir: 'auto', tabIndex: -1, autofocus: true }, entry.title),
-    el('p', { className: 'by' }, 'By ', outside(`https://github.com/${encodeURIComponent(entry.author)}`, {}, entry.author), ' in ', navLink({ c: entry.slug, q: '', shot: '', since: '', repo: '' }, {}, entry.categoryName)),
+    el('p', { className: 'by' }, 'By ', outside(`https://github.com/${encodeURIComponent(entry.author)}`, {}, entry.author), ' in ', navLink({ c: entry.slug, q: '', shot: '', since: '', repo: '' }, {}, entry.categoryName), ...(featured.includes(entry) ? [' and ', navLink({ c: FEATURED, q: '', shot: '', since: '', repo: '' }, {}, 'Featured')] : [])),
     el('p', { className: 'summary', dir: 'auto' }, entry.says),
   ];
   if (entry.tags.length) parts.push(el('ul', { className: 'tags', ariaLabel: 'Tags' }, ...entry.tags.map((tag) => el('li', {}, navLink({ q: tag, c: '', repo: '', shot: '', since: '' }, {}, tag)))));
@@ -488,7 +586,7 @@ function openAsk(title, about, prompt, readsData) {
 $('ask-open').addEventListener('click', () => openAsk(
   'Ask an agent what fits you',
   'Paste this into an agent that can read your workspace. It looks at how you work, searches this catalogue and suggests up to five plugins. It is told to install nothing.',
-  promptFor(categories.get(view.c)),
+  promptFor(view.c === FEATURED ? undefined : categories.get(view.c)),
   true,
 ));
 $('ask-close').addEventListener('click', () => ask.close());

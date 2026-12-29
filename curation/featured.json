@@ -1,0 +1,25 @@
+[
+	{
+		"repo": "HazAT/ultimate",
+		"whole": {
+			"title": "Ultimate",
+			"summary": "Gives each project one lasting conversation that plans the work, hands it to agents in their own copies of the repository, and lands the result once your checks pass. Its installer also has Pi Roam run from a patched copy.",
+			"category": "Agents & orchestration",
+			"install": "npx ultimate",
+			"picture": {
+				"path": "pictures/chat.png",
+				"alt": "A project's conversation: three parts were started, one has landed, one agent is at work and one has a question.",
+				"width": 1280,
+				"height": 800
+			}
+		}
+	},
+	{ "repo": "benvinegar/pi-roam-projects" },
+	{ "repo": "badlogic/pi-roam-computer-use" },
+	{ "repo": "pasevin/kurowire" },
+	{ "repo": "mitsuhiko/pi-kanban-orchestrator" },
+	{ "repo": "badlogic/pi-roam-voice" },
+	{ "repo": "dbachelder/pi-roam-threads" },
+	{ "repo": "tmdgusya/Understanding" },
+	{ "repo": "fitchmultz/pi-posthorse", "path": "roam" }
+]
