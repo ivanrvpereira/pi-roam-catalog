@@ -182,12 +182,12 @@ describe("a run", () => {
 	});
 
 	it("asks the decision model whether a description still fits a changed text, and says when nobody offers it", async () => {
-		const changedRun = async (text: string, decider: string) => {
+		const changedRun = async (text: string, describing: string) => {
 			gitHubHas([plugin("ann/one", { files: { "README.md": text } })]);
 			searched(["ann/one"]);
 			testModel().requests.length = 0;
 			testModel().decisions.length = 0;
-			await setUp(server, { decider });
+			await setUp(server, { deciders: { judging: "faux-classifier", describing } });
 			const before = await withCatalog(server, async (catalog) => catalog.last.value?.startedAt);
 			await runNow();
 			return eventually(async () => {
@@ -206,6 +206,20 @@ describe("a run", () => {
 		assert.deepEqual(report?.notes, [
 			{ kind: "the decision model failed", about: "no model provider of this Pi offers nobody-has-it" },
 		]);
+	});
+
+	it("asks the decision model for judging about an unclear repository, and the other model only to describe it", async () => {
+		gitHubHas([{ repo: "ann/notes", createdAt: "2026-12-20T10:00:00Z", files: { "README.md": "# On Pi Roam" } }]);
+		searched(["ann/notes"]);
+		await setUp(server, { deciders: { judging: "faux-classifier", describing: "nobody-has-it" } });
+		await runNow();
+		const { report } = await lastRun(server);
+		assert.deepEqual([report?.added.first, report?.notes], [["On Pi Roam (ann/notes)"], []]);
+		assert.deepEqual(
+			testModel().decisions.map(({ context }) => Object.keys(context.questions)),
+			[["related"]],
+		);
+		assert.equal(testModel().requests.length, 1);
 	});
 
 	it("starts by itself at its time, with no page and no session", async (t) => {

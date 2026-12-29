@@ -24,6 +24,7 @@ import { lookAtTools, runProgram } from "../collect/run.ts";
 import { type Change, folderAt, type Progress, type Result, toolsFor, updaterAt } from "../collect/update.ts";
 import { messages } from "../messages.ts";
 import {
+	DeciderModels,
 	Fact,
 	LastRun,
 	LogLine,
@@ -74,12 +75,12 @@ const Kept = catalogPlugin.document("kept", {
 	}),
 });
 
-const Decider = catalogPlugin.document("decider", {
-	schema: obj({ decider: nullable(str()) }),
+const Deciding = catalogPlugin.document("deciding", {
+	schema: obj({ deciders: nullable(DeciderModels) }),
 	version: 1,
 	persist: true,
 	checkpointWhen: () => true,
-	initial: () => ({ decider: null }),
+	initial: () => ({ deciders: null }),
 });
 
 const RunResult = obj({ outcome: Outcome, problem: nullable(Fact), report: nullable(Report) });
@@ -127,7 +128,7 @@ type Live = Omit<Running, "startedAt" | "stage" | "count">;
 export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CatalogKeeper, (_params, self) => {
 		const kept = self.document(Kept);
-		const chosen = self.document(Decider);
+		const chosen = self.document(Deciding);
 		const tools = self.writable<Static<typeof ToolsFound> | null>(null);
 		/** What else there is to say about the run at work, for as long as it is. */
 		const live = self.writable<Live | null>(null);
@@ -139,7 +140,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				const { settings, last } = kept.value;
 				const signal = ctx.abortSignal;
 				const { model, repo, folder } = settings;
-				const { decider } = chosen.value;
+				const { deciders } = chosen.value;
 				let progress: Pick<Progress, "count" | "total" | "asked" | "notes"> & { readonly stage: string } = {
 					stage: does === "publish" ? "publish" : "",
 					count: 0,
@@ -168,7 +169,10 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				};
 				const asking = {
 					askModel: model && askers.model(model, ctx),
-					askDecider: decider === null ? null : askers.decider(decider, ctx),
+					deciders: deciders && {
+						judging: askers.decider(deciders.judging, ctx),
+						describing: askers.decider(deciders.describing, ctx),
+					},
 				};
 				const collected = toolsFor(folderAt(folder), runProgram, asking, signal, (line) => {
 					lines = [...lines, line].slice(-LINES_SHOWN);
@@ -237,7 +241,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 		};
 
 		return {
-			settings: self.derive([kept, chosen], ([{ settings }, { decider }]) => ({ ...settings, decider })),
+			settings: self.derive([kept, chosen], ([{ settings }, { deciders }]) => ({ ...settings, deciders })),
 			paused: self.derive([kept], ([{ paused }]) => paused),
 			handled: self.derive([kept], ([{ handled }]) => handled),
 			last: self.derive([kept], ([{ last }]) => last),
@@ -276,7 +280,7 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return null;
 			},
-			change: async ({ decider, ...change }, ctx) => {
+			change: async ({ deciders, ...change }, ctx) => {
 				if (change.timeZone !== undefined && !isTimeZone(change.timeZone))
 					throw invalid("args", "catalog: no such time zone", { message: messages.message("noTimeZone") });
 				const folder = change.folder?.replace(/^~(?=\/|$)/, homedir());
@@ -284,9 +288,9 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 					throw invalid("args", "catalog: the folder is no full path", {
 						message: messages.message("noFullPath"),
 					});
-				if (decider !== undefined)
+				if (deciders !== undefined)
 					await chosen.change((draft) => {
-						draft.decider = decider;
+						draft.deciders = deciders;
 					}, ctx);
 				await kept.change((draft) => {
 					Object.assign(draft.settings, change, folder === undefined ? {} : { folder: normalize(folder) });

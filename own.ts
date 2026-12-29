@@ -20,6 +20,9 @@ export const CatalogApp = catalogPlugin.app("app");
 export const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const ModelName = str({ min: 1, max: 200 });
+export const DeciderModels = obj({ judging: ModelName, describing: ModelName });
+
 const SETTINGS = {
 	/** `owner/name` on GitHub; empty until the owner says which. Nothing runs without it. */
 	repo: str(),
@@ -37,8 +40,8 @@ const SETTINGS = {
 export const StoredSettings = obj(SETTINGS);
 export const Settings = obj({
 	...SETTINGS,
-	/** The decision model that says whether a description still fits a changed text; without one it is written anew. */
-	decider: nullable(str()),
+	/** The decision models that settle what they can before `model` is asked. */
+	deciders: nullable(DeciderModels),
 });
 export type Settings = Static<typeof Settings>;
 
@@ -48,7 +51,7 @@ export const SettingsChange = obj({
 	time: opt(str({ pattern: TIME.source })),
 	timeZone: opt(str({ min: 1, max: 100 })),
 	model: opt(nullable(ModelChoice)),
-	decider: opt(nullable(str({ min: 1, max: 200 }))),
+	deciders: opt(nullable(DeciderModels)),
 	publishing: opt(bool()),
 });
 export type SettingsChange = Static<typeof SettingsChange>;

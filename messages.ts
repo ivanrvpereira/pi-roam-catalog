@@ -104,9 +104,9 @@ export const messages = catalogPlugin.messages({
 		timeZone: "Time zone",
 		timeZoneHelp: "As Europe/Lisbon",
 		modelHelp: "Describes new plugins, without any tools. Without a model they wait.",
-		deciding: "Keep descriptions that still fit",
-		decidingHelp: (model: string) =>
-			`When a plugin's text changes, ${model} first says whether its description still fits. Needs a model provider that offers it, such as Radius. Off: every changed plugin is described anew.`,
+		deciding: "Ask decision models first",
+		decidingHelp: (judging: string, describing: string) =>
+			`${judging} settles which repositories are clearly about Pi Roam or not, ${describing} which descriptions still fit a changed text. The model above does the rest. Needs a model provider that offers both, such as Radius.`,
 		publishing: "Publish by itself",
 		publishingHelp: "Off: a run stops after its checks and shows what would change.",
 		save: "Save",

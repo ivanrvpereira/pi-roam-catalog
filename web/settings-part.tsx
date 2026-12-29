@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type FormEvent, useState } from "react";
-import { DECIDER } from "../collect/decider.ts";
+import { DECIDERS } from "../collect/decider.ts";
 import { REPO, type Settings, TIME } from "../own.ts";
 import styles from "./catalog.module.css";
 import type { HeldCatalog } from "./held.ts";
@@ -32,12 +32,14 @@ export function SettingsPart({ held }: { readonly held: HeldCatalog }) {
 			<ModelRows held={held} />
 			<RowList>
 				<SwitchRow
-					checked={settings.decider !== null}
+					checked={settings.deciders !== null}
 					data={{ "data-catalog-deciding": "" }}
-					description={t("decidingHelp", DECIDER)}
+					description={t("decidingHelp", DECIDERS.judging, DECIDERS.describing)}
 					disabled={deciding.pending}
 					label={t("deciding")}
-					onChange={(on) => void deciding.run((ctx) => held.plain.change({ decider: on ? DECIDER : null }, ctx))}
+					onChange={(on) =>
+						void deciding.run((ctx) => held.plain.change({ deciders: on ? { ...DECIDERS } : null }, ctx))
+					}
 				/>
 				<SwitchRow
 					checked={settings.publishing}

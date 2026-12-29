@@ -39,7 +39,11 @@ const provider = {
 			api: model.api,
 			provider: model.provider,
 			model: model.id,
-			answers: { wrong: { type: "bool", probability: 0.01 }, missing: { type: "bool", probability: 0.2 } },
+			answers: {
+				related: { type: "bool", probability: 0.99 },
+				wrong: { type: "bool", probability: 0.01 },
+				missing: { type: "bool", probability: 0.2 },
+			},
 			stopReason: "stop",
 			timestamp: 0,
 		};

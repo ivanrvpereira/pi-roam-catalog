@@ -186,7 +186,7 @@ export function world(...repos: Repo[]): World {
 			fetchJson: async () => ({ objects: [] }),
 			now: () => new Date("2026-12-28T03:00:00Z"),
 			askModel,
-			askDecider: null,
+			deciders: null,
 			log: runLog(made.folder),
 		}),
 		close: () => rmSync(root, { recursive: true, force: true }),
