@@ -3,8 +3,10 @@ import type { GitHub } from "./github.ts";
 import { areTooMany, type Note, Problem, reasonOf } from "./problem.ts";
 import { secretsIn } from "./secrets.ts";
 
-/** Pi Roam became public with this day. Of an older repository only plugins are listed, and only once it was submitted. */
+/** Pi Roam became public with this day. Of older repositories only their plugins are listed. */
 export const FIRST_DAY = "2026-12-13";
+/** The first and last day an older repository can be made on. */
+const OLDER = { from: "2007-01-01", to: "2026-12-12" } as const;
 export const DIRECTORY = { repo: "exomoon0/pi-roam-directory", path: "data/plugins.json" };
 
 /** Where a repository was found. The first three say by themselves that it is made for Pi Roam. */
@@ -41,6 +43,19 @@ const REPO_SEARCHES = [
 	"roam pi plugin",
 	"piroam",
 ];
+/** For older repositories that somebody pushed to since. Wider ones find hundreds that have nothing to do with Pi Roam. */
+const OLDER_SEARCHES = [
+	"topic:pi-roam",
+	"topic:pi-roam-plugin",
+	"topic:pi-roam-plugins",
+	"topic:pi-roam-theme",
+	"topic:pi-roam-extension",
+	"topic:piroam",
+	'"pi roam"',
+	'"pi roam" in:readme',
+	'"earendil-works/pi-roam" in:readme',
+	'"pi-roam plugin" in:readme fork:true',
+].map((query) => `${query} pushed:>=${FIRST_DAY}`);
 /** Code search drops results of broad queries, so each query is cut by file size at these bounds. */
 const CODE_SEARCHES: readonly { readonly query: string; readonly source: Source; readonly sizes: readonly number[] }[] =
 	[
@@ -67,7 +82,10 @@ const NPM_SEARCHES = [
 ];
 
 const SEARCHES =
-	REPO_SEARCHES.length + CODE_SEARCHES.reduce((all, { sizes }) => all + sizes.length - 1, 0) + NPM_SEARCHES.length;
+	REPO_SEARCHES.length +
+	OLDER_SEARCHES.length +
+	CODE_SEARCHES.reduce((all, { sizes }) => all + sizes.length - 1, 0) +
+	NPM_SEARCHES.length;
 
 type NpmAnswer = {
 	readonly objects: readonly {
@@ -91,12 +109,15 @@ export type Discovery = {
 	readonly known: readonly string[];
 	readonly today: string;
 	readonly note: Note;
+	/** How many searches have an answer. */
+	readonly done: (count: number) => void;
+	readonly say: (text: string) => void;
 	readonly signal: AbortSignal | undefined;
 };
 
 export async function discover(
 	folder: Folder,
-	{ gitHub, fetchJson, known, today, note, signal }: Discovery,
+	{ gitHub, fetchJson, known, today, note, done, say, signal }: Discovery,
 ): Promise<void> {
 	const found = new Map<string, { readonly repo: string; readonly sources: Set<Source> }>();
 	const add = (name: string, source: Source) => {
@@ -112,12 +133,17 @@ export async function discover(
 	};
 	let incomplete = 0;
 	let unanswered = 0;
-	const kept = async <T>(what: unknown, ask: () => Promise<T>): Promise<T> => {
+	let answered = 0;
+	const kept = async <T>(what: readonly unknown[], ask: () => Promise<T>): Promise<T> => {
 		const file = folder.work("search", `${hash(what)}.json`);
 		const before = readJson<{ answer: T } | null>(file, null);
-		if (before !== null) return before.answer;
-		const answer = await ask();
-		write(file, JSON.stringify({ answer }));
+		const answer = before === null ? await ask() : before.answer;
+		if (before === null) {
+			write(file, JSON.stringify({ answer }));
+			say(`searched ${what[0]}`);
+		}
+		answered += 1;
+		done(answered);
 		return answer;
 	};
 
@@ -164,6 +190,7 @@ export async function discover(
 	};
 
 	for (const query of REPO_SEARCHES) await search(query, () => searchRepos(query, FIRST_DAY, today));
+	for (const query of OLDER_SEARCHES) await search(query, () => searchRepos(query, OLDER.from, OLDER.to));
 	for (const { query, source, sizes } of CODE_SEARCHES)
 		for (const [at, from] of sizes.slice(0, -1).entries()) {
 			const to = sizes[at + 1]! - 1;
@@ -182,7 +209,9 @@ export async function discover(
 			}
 		});
 	try {
-		const directory = listingsIn(await kept([DIRECTORY], () => gitHub.file(DIRECTORY.repo, DIRECTORY.path)));
+		const directory = listingsIn(
+			await kept([DIRECTORY.repo, DIRECTORY.path], () => gitHub.file(DIRECTORY.repo, DIRECTORY.path)),
+		);
 		write(folder.work("directory.json"), JSON.stringify(directory));
 	} catch (error) {
 		// What it listed before stays known from the last run, and what is in the catalogue from its own decision.

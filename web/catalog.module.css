@@ -96,3 +96,49 @@
 .count {
 	font-variant-numeric: tabular-nums;
 }
+
+.page .stages {
+	margin: 0 0 0.75rem;
+	padding: 0.375rem;
+	list-style: none;
+}
+
+.stages li {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	padding-block: 0.25rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.stages li[data-state="current"] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.log {
+	margin-block-start: 1.75rem;
+	padding: 0.375rem;
+}
+
+.log summary {
+	cursor: pointer;
+}
+
+.log pre {
+	max-block-size: 18rem;
+	margin: 0.5rem 0;
+	padding: 0.75rem;
+	overflow-y: auto;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	font: var(--semantic-typography-code-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.log p {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

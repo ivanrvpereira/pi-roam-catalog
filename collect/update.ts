@@ -8,6 +8,7 @@ import { fetchRepos, PLUGINS_MAX, pluginsUnread } from "./fetch.ts";
 import { type Folder, folderAt, hash, inTurns, readJson, write, writeList, writeRecords } from "./folder.ts";
 import { type Gate, gate } from "./gate.ts";
 import { type GitHub, gitHub as gitHubOver } from "./github.ts";
+import { type Log, type LogLine, runLog } from "./log.ts";
 import { choosePictures, type FetchPicture, pictureFetcher } from "./pictures.ts";
 import { RULES } from "./plugin-rules.ts";
 import { type Note, Problem, reasonOf } from "./problem.ts";
@@ -16,12 +17,9 @@ import { type AskModel, askAll, relatedOf, summaryOf } from "./questions.ts";
 import { lookAtTools, type Run, requireTools } from "./run.ts";
 import { secretsIn } from "./secrets.ts";
 import { select } from "./select.ts";
+import { MODEL_REQUESTS_MAX, STAGES, type Stage } from "./stages.ts";
 import type { Answer, CatalogEntry, Decision, PicturedEntry, Related, StoredAnswer } from "./types.ts";
 import { type Pictures, webpPictures } from "./webp.ts";
-
-/** In order. Each reads what the ones before it wrote, so each can be run alone and again. */
-export const STAGES = ["prepare", "discover", "gate", "judge", "fetch", "describe", "build", "check"] as const;
-export type Stage = (typeof STAGES)[number];
 
 export type Change = { readonly id: string; readonly title: string };
 export type Result = {
@@ -38,7 +36,7 @@ export type Result = {
 	readonly notes: readonly Failure[];
 };
 
-export { folderAt };
+export { folderAt, MODEL_REQUESTS_MAX, STAGES, type Stage };
 
 export type Tools = {
 	readonly run: Run;
@@ -50,14 +48,22 @@ export type Tools = {
 	readonly now: () => Date;
 	/** `null`: no model chosen; what needs one waits. */
 	readonly askModel: AskModel | null;
+	readonly log: Log;
 	/** Stops a run where it is. */
 	readonly signal?: AbortSignal | undefined;
 };
 
-export function toolsFor(folder: Folder, run: Run, askModel: AskModel | null, signal?: AbortSignal): Tools {
+export function toolsFor(
+	folder: Folder,
+	run: Run,
+	askModel: AskModel | null,
+	signal?: AbortSignal,
+	heard?: (line: LogLine) => void,
+): Tools {
+	const log = runLog(folder, heard);
 	return {
 		run,
-		gitHub: gitHubOver(run, signal),
+		gitHub: gitHubOver(run, signal, undefined, log.say),
 		repository: repositoryAt(folder, run, signal),
 		pictures: webpPictures(run, signal),
 		fetchPicture: pictureFetcher(signal),
@@ -68,6 +74,7 @@ export function toolsFor(folder: Folder, run: Run, askModel: AskModel | null, si
 		},
 		now: () => new Date(),
 		askModel,
+		log,
 		signal,
 	};
 }
@@ -82,26 +89,30 @@ type RunState = {
 	readonly asked: number;
 	readonly notes: readonly Failure[];
 };
-export type Progress = (stage: Stage, count: number) => void;
+/** Where a run is: `count` things of `stage` are done, of `total` where that is known. */
+export type Progress = Pick<RunState, "asked" | "notes"> & {
+	readonly stage: Stage;
+	readonly count: number;
+	readonly total: number | null;
+};
+type Count = (count: number, total?: number) => void;
 
 export type Updater = {
 	/** Goes on with the run that was cut off, or starts one. */
-	update(repo: string, progress?: Progress): Promise<Result>;
+	update(repo: string, seen?: (progress: Progress) => void): Promise<Result>;
 	stage(stage: Stage, repo: string, options?: { readonly allowDrop?: boolean }): Promise<Result | null>;
 	publish(repo: string): Promise<boolean>;
 };
 
 const MODEL_FAILED = "the model failed";
-/** One entry takes one request, or two. What is over this waits for the next run. */
-export const MODEL_REQUESTS_MAX = 300;
-/** Of these, the most that may go to judging repositories: the rest is for descriptions. */
+/** Of `MODEL_REQUESTS_MAX`, the most that may go to judging repositories: the rest is for descriptions. */
 const JUDGING_REQUESTS_MAX = 150;
 /** A run that was cut off longer ago than this starts from the beginning. */
 const RESUME_WITHIN_MS = 12 * 3_600_000;
 
 export function updaterAt(root: string, tools: Tools): Updater {
 	const folder = folderAt(root);
-	const { gitHub, repository, pictures, askModel, signal } = tools;
+	const { gitHub, repository, pictures, askModel, log, signal } = tools;
 	const stateFile = folder.work("run.json");
 	const decisionsFile = folder.site("data", "repos.json");
 	const answersFile = folder.site("data", "answers.json");
@@ -111,7 +122,12 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	const keptEntries = () => readJson<CatalogEntry[]>(folder.work("kept.json"), []);
 	const gated = () => readJson<Gate>(folder.work("gate.json"), NOTHING_GATED);
 	const state = () => readJson<RunState | null>(stateFile, null)!;
-	const change = (more: Partial<RunState>) => write(stateFile, JSON.stringify({ ...state(), ...more }));
+	const change = (more: Partial<RunState>) => {
+		write(stateFile, JSON.stringify({ ...state(), ...more }));
+		changed();
+	};
+	/** Tells who follows the run that its state has changed. */
+	let changed = () => {};
 	const begin = (repo: string) => {
 		rmSync(folder.work("search"), { recursive: true, force: true });
 		const curation = hash(readCuration(folder));
@@ -121,10 +137,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	/** The decisions made by hand, which also hold for a repository's present name. */
 	const rules = (): Curation => {
 		const curation = readCuration(folder);
-		const { renamed, names } = gated();
-		const { repos, badLines } = curation.submitted;
-		const now = repos.map(({ line, repo }) => ({ line, repo: names[repo.toLowerCase()] ?? repo }));
-		return { ...curation, submitted: { repos: now, badLines }, removed: [...curation.removed, ...renamed] };
+		return { ...curation, removed: [...curation.removed, ...gated().renamed] };
 	};
 	const mayAsk = (max: number) => () => {
 		const { asked } = state();
@@ -138,20 +151,18 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	};
 	const note: Note = (kind, about) => {
 		const { notes } = state();
-		if (!notes.some((each) => each.kind === kind && each.about === about))
-			change({ notes: [...notes, { kind, about }] });
+		if (notes.some((each) => each.kind === kind && each.about === about)) return;
+		log.say(`${kind}: ${about}`);
+		change({ notes: [...notes, { kind, about }] });
 	};
 
-	const stages: Record<
-		Stage,
-		(repo: string, count: (n: number) => void, allowDrop: boolean) => Promise<Result | null>
-	> = {
+	const stages: Record<Stage, (repo: string, count: Count, allowDrop: boolean) => Promise<Result | null>> = {
 		async prepare() {
 			await repository.prepare();
 			await repository.restore();
 			return null;
 		},
-		async discover() {
+		async discover(_repo, done) {
 			const known = Object.entries(decided()).flatMap(([repo, { related }]) => (related === "yes" ? [repo] : []));
 			const byHand = Object.entries(readCuration(folder).repos.related).flatMap(([repo, is]) =>
 				is === "yes" ? [repo] : [],
@@ -160,7 +171,8 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const shown = ((await repository.published())?.entries ?? []).map(({ repo }) => repo);
 			const today = tools.now().toISOString().slice(0, 10);
 			const { fetchJson } = tools;
-			await discover(folder, { gitHub, fetchJson, known: [...known, ...byHand, ...shown], today, note, signal });
+			const everyKnown = [...known, ...byHand, ...shown];
+			await discover(folder, { gitHub, fetchJson, known: everyKnown, today, note, done, say: log.say, signal });
 			return null;
 		},
 		async gate() {
@@ -180,13 +192,16 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					const { question, seen, evidence } = unclear[at]!;
 					judged[question.repo] = { related, by: "model", seen, evidence };
 					writeRecords(decisionsFile, judged);
+					log.say(`judged ${question.repo}: ${related}`);
 					given += 1;
-					count(given);
+					count(given, unclear.length);
 				};
+				count(0, unclear.length);
 				const failure = await askAll("related", questions, {
 					ask: askModel,
 					accept: relatedOf,
 					answered,
+					unanswered: (at, why) => log.say(`no answer about ${questions[at]!.repo}: ${why}`),
 					mayAsk: mayAsk(JUDGING_REQUESTS_MAX),
 					signal,
 				});
@@ -214,7 +229,13 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			const repos = [...related, ...[...more.values()].filter((facts) => typeof facts === "object")].sort((a, b) =>
 				a.repo.toLowerCase() < b.repo.toLowerCase() ? -1 : 1,
 			);
-			const read = await fetchRepos(folder, gitHub, repos, { done: count, signal });
+			const read = await fetchRepos(folder, gitHub, repos, {
+				done: (fetched, repo) => {
+					log.say(`read ${repo}`);
+					count(fetched);
+				},
+				signal,
+			});
 			for (const [repo, why] of read.failed)
 				if (read.files.has(repo)) note("repository not read, its older files are used", `${repo}: ${why}`);
 				else failed(repo, new Error(why));
@@ -243,7 +264,7 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			write(folder.work("kept.json"), JSON.stringify(kept));
 			const byRepo = new Map(all.map((each) => [each.facts.repo, each]));
 			const { fetchPicture } = tools;
-			const deps = { gitHub, fetchPicture, pictures, curation, kept, note, signal };
+			const deps = { gitHub, fetchPicture, pictures, curation, kept, note, say: log.say, signal };
 			write(folder.work("entries.json"), JSON.stringify(await choosePictures(folder, found, byRepo, deps)));
 			writeList(
 				folder.site("data", "excluded.json"),
@@ -268,13 +289,16 @@ export function updaterAt(root: string, tools: Tools): Updater {
 					const { id, textHash } = asking[at]!;
 					kept[id] = { ...answer, textHash };
 					writeRecords(answersFile, kept);
+					log.say(`described ${id}`);
 					given += 1;
-					count(given);
+					count(given, open.length);
 				};
+				count(0, open.length);
 				const failure = await askAll("summary", questions, {
 					ask: askModel,
 					accept: summaryOf,
 					answered,
+					unanswered: (at, why) => log.say(`no answer about ${asking[at]!.id}: ${why}`),
 					mayAsk: mayAsk(MODEL_REQUESTS_MAX),
 					signal,
 				});
@@ -315,9 +339,19 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			!before.done.includes("check") &&
 			tools.now().getTime() - Date.parse(before.started) < RESUME_WITHIN_MS;
 		const curation = hash(readCuration(folder));
+		log.begin(!goesOn);
 		if (!goesOn) begin(repo);
 		else if (before.curation !== curation)
 			change({ curation, done: before.done.filter((stage) => stage === "discover") });
+	};
+	/** Does the stage and says so. */
+	const logged = async <T>(stage: Stage, work: () => Promise<T>): Promise<T> => {
+		const from = performance.now();
+		log.say(`${stage}: started`);
+		const result = await work();
+		signal?.throwIfAborted();
+		log.say(`${stage}: done in ${Math.round((performance.now() - from) / 1000)} s`);
+		return result;
 	};
 	const claim = async (repo: string) => {
 		requireTools(await lookAtTools(tools.run, signal));
@@ -325,19 +359,29 @@ export function updaterAt(root: string, tools: Tools): Updater {
 	};
 
 	return {
-		async update(repo, progress = () => {}) {
-			progress("prepare", 0);
+		async update(repo, seen = () => {}) {
+			seen({ stage: "prepare", count: 0, total: null, asked: 0, notes: [] });
 			await claim(repo);
 			return repository.hold(repo, async () => {
-				await stages.prepare(repo, () => {}, false);
+				await logged("prepare", () => stages.prepare(repo, () => {}, false));
 				goOn(repo);
 				let result: Result | null = null;
 				for (const stage of STAGES.slice(1)) {
 					signal?.throwIfAborted();
 					if (state().done.includes(stage)) continue;
-					progress(stage, 0);
-					result = await stages[stage](repo, (n) => progress(stage, n), false);
-					signal?.throwIfAborted();
+					let count = 0;
+					let total: number | null = null;
+					changed = () => {
+						const { asked, notes } = state();
+						seen({ stage, count, total, asked, notes });
+					};
+					changed();
+					const counted: Count = (now, of) => {
+						count = now;
+						total = of ?? null;
+						changed();
+					};
+					result = await logged(stage, () => stages[stage](repo, counted, false));
 					change({ done: [...state().done, stage] });
 				}
 				return result!;
@@ -347,18 +391,24 @@ export function updaterAt(root: string, tools: Tools): Updater {
 			if (stage === "prepare") await claim(repo);
 			return repository.hold(repo, async () => {
 				if (stage === "prepare") {
-					await stages.prepare(repo, () => {}, allowDrop);
+					await logged(stage, () => stages.prepare(repo, () => {}, allowDrop));
+					log.begin(true);
 					begin(repo);
 					return null;
 				}
 				if (readJson<RunState | null>(stateFile, null)?.repo !== repo) begin(repo);
-				return stages[stage](repo, () => {}, allowDrop);
+				log.begin(false);
+				return logged(stage, () => stages[stage](repo, () => {}, allowDrop));
 			});
 		},
 		publish: (repo) =>
 			repository.hold(repo, async () => {
 				if (readJson<RunState | null>(stateFile, null)?.repo !== repo) throw new Problem("not-checked");
-				return repository.publish(repo);
+				log.begin(false);
+				log.say("publish: started");
+				const isNew = await repository.publish(repo);
+				log.say(isNew ? "publish: the page is online" : "publish: the page was online already");
+				return isNew;
 			}),
 	};
 }

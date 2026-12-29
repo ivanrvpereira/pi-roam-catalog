@@ -33,7 +33,8 @@ const { values, positionals } = parseArgs({
 });
 const [command = ""] = positionals;
 const folder = folderAt(values.folder);
-const updater = updaterAt(folder.root, toolsFor(folder, runProgram, null));
+const tools = toolsFor(folder, runProgram, null, undefined, ({ text }) => console.error(text));
+const updater = updaterAt(folder.root, tools);
 
 try {
 	if (!REPO_NAME.test(values.repo)) {
@@ -42,7 +43,7 @@ try {
 	} else if (command === "publish") {
 		console.log((await updater.publish(values.repo)) ? "published" : "nothing new to publish");
 	} else if (command === "submissions" && values.proposed !== "") {
-		const { gitHub } = toolsFor(folder, runProgram, null);
+		const { gitHub } = tools;
 		const page = JSON.parse(
 			await gitHub.file(values.repo, `data/catalog.json?ref=${PAGES_BRANCH}`),
 		) as CatalogEntry[];
@@ -59,9 +60,7 @@ try {
 	} else if (command === "update" || (STAGES as readonly string[]).includes(command)) {
 		const result =
 			command === "update"
-				? await updater.update(values.repo, (stage, count) =>
-						console.error(count === 0 ? stage : `${stage} ${count}`),
-					)
+				? await updater.update(values.repo)
 				: await updater.stage(command as Stage, values.repo, { allowDrop: values["allow-drop"] });
 		if (result !== null) {
 			const { added, changed, dropped, waiting, ...rest } = result;

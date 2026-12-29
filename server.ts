@@ -16,11 +16,13 @@ export default defineFacet((host) => {
 				last: keeper.last,
 				next: keeper.next,
 				tools: keeper.tools,
+				log: keeper.log,
 				runNow: (ctx) => keeper.runNow(ctx),
 				publishNow: (ctx) => keeper.publishNow(ctx),
 				setPaused: (args, ctx) => keeper.setPaused(args, ctx),
 				change: (args, ctx) => keeper.change(args, ctx),
 				lookAtTools: (ctx) => keeper.lookAtTools(ctx),
+				lookAtLog: (ctx) => keeper.lookAtLog(ctx),
 			};
 		},
 		{ admit: admitOwner },

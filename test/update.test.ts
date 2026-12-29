@@ -40,17 +40,60 @@ describe("which repositories are looked into", () => {
 		return { textsAsked, tools: { ...tools, gitHub: { ...tools.gitHub, texts } } };
 	};
 
-	it("asks for no file of a repository made before Pi Roam's first day, also with a manifest", async () => {
+	const OLD = { createdAt: "2026-12-12T23:59:59Z", description: "Tools" };
+
+	it("lists of a repository made before Pi Roam's first day only its plugins, and asks no model about it", async () => {
 		w = world(
-			plugin("ann/old", { createdAt: "2026-12-12T23:59:59Z" }),
 			plugin("ann/first", { createdAt: "2026-12-13T00:00:00Z" }),
+			suite("ann/old", { "README.md": "# Tools", ...inFolder("roam", "ann.roam") }, OLD),
+			suite("ann/tools", { "README.md": "# Tools for Pi Roam" }, OLD),
+			{ repo: "ann/unclear", files: { "README.md": "# Works with Pi Roam" }, ...OLD },
 		);
+		curate(w, "repos.json", { alsoProjects: ["ann/old"] });
+		const { failures } = await update();
+		assert.deepEqual([failures, ids()], [[], ["ann/first#", "ann/old#roam"]]);
+		assert.equal(w.asked.includes("ann/unclear"), false);
+	});
+
+	it("asks for no file of an older repository that nobody pushed to since Pi Roam's first day", async () => {
+		w = world(plugin("ann/first"), plugin("ann/still", { ...OLD, pushedAt: "2026-12-12T23:59:59Z" }));
 		await update();
 		assert.deepEqual(ids(), ["ann/first#"]);
 		assert.deepEqual(
-			w.read.filter((call) => call.endsWith("ann/old")),
+			w.read.filter((call) => call.endsWith("ann/still")),
 			[],
 		);
+	});
+
+	it("reads an older repository that shows no plugin again only once it changes", async () => {
+		const tools: Repo = { repo: "ann/tools", files: { "README.md": "# Works with Pi Roam" }, ...OLD };
+		w = world(plugin("ann/first"), tools);
+		await update();
+		forget();
+		await update();
+		assert.deepEqual(w.read, []);
+		Object.assign(tools.files, plugin("ann/tools").files);
+		await update();
+		assert.deepEqual(ids(), ["ann/first#", "ann/tools#"]);
+	});
+
+	it("finds older repositories by searches of their own", async () => {
+		w = world(plugin("ann/first"), plugin("ann/old", { ...OLD, createdAt: "2015-04-01T00:00:00Z" }));
+		const tools = w.tools();
+		const searchRepos: GitHub["searchRepos"] = async (query) => {
+			const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(query) ?? [];
+			const made = w.repos.filter(({ createdAt = "" }) => from <= createdAt && createdAt.slice(0, 10) <= to);
+			return { total: made.length, repos: made.map(({ repo }) => repo), next: null };
+		};
+		await update({ ...tools, gitHub: { ...tools.gitHub, searchRepos } });
+		assert.deepEqual(ids(), ["ann/first#", "ann/old#"]);
+	});
+
+	it("takes a plugin's own repository, not an older one with the same files, for where it comes from", async () => {
+		const { files } = plugin("ann/counter");
+		w = world(plugin("ann/counter"), { ...plugin("ann/dotfiles", OLD), files });
+		await update();
+		assert.deepEqual(ids(), ["ann/counter#"]);
 	});
 
 	it("asks for no file of a removed repository, drops what was known of it, and knows it by its next name", async () => {
