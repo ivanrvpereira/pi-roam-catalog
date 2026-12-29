@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-catalog",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"description": "Collects the public Pi Roam plugins on GitHub every night, has a model describe the new ones, checks the result and publishes it as a page.",
 	"keywords": [

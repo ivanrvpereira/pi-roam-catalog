@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0]
+
+- **Stop** in the plugin ends the run at work. A restart doesn't take it up again.
+
 ## [0.1.0]
 
 - The catalogue page with search, categories, pictures and install commands.
