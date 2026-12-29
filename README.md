@@ -11,7 +11,7 @@ It is unofficial and not made or approved by Earendil. **Being listed doesn't me
 
 ## Ask your agent
 
-"Ask an agent what fits you" on the page gives you a prompt for an agent that can read your workspace. It searches [the catalogue as JSON](https://ivanrvpereira.github.io/pi-roam-catalog/data/catalog.json), one entry a line, which you can use for your own tools too.
+"Ask an agent what fits you" on the page gives you a prompt for an agent that can read your workspace. It searches [the catalogue as JSON](https://ivanrvpereira.github.io/pi-roam-catalog/data/catalog.json), one entry a line, which you can use for your own tools too. "Ask an agent about it" on a plugin gives you one that has an agent read the plugin's code before you install it.
 
 ## Suggest, correct or remove an entry
 

@@ -224,11 +224,14 @@ dialog.text .body { display: block; overflow-y: auto; }
 .info h2:focus { outline: none; }
 .info .by { margin-top: 5px; color: var(--soft); font-size: 14px; }
 .info .summary { margin-top: 16px; font-size: 16px; line-height: 1.5; }
-.info .open {
-  display: inline-block; margin-top: 20px; padding: 9px 16px;
-  border-radius: 4px; background: var(--accent); color: var(--on-accent);
-  font-size: 15px; font-weight: 600; text-decoration: none;
+.info .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.info .open, .info .ask {
+  padding: 9px 16px; border: 1px solid var(--accent); border-radius: 4px;
+  font-size: 15px; font-weight: 600;
 }
+.info .open { background: var(--accent); color: var(--on-accent); text-decoration: none; }
+.info .ask { background: none; color: var(--accent); }
+.info .ask:hover { background: var(--accent); color: var(--on-accent); }
 .info .open:hover { text-decoration: underline; text-underline-offset: 3px; }
 #ask label { display: block; margin: 20px 0 6px; font-size: 14px; font-weight: 600; }
 #ask textarea {

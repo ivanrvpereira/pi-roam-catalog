@@ -90,12 +90,12 @@
     <div class="bar"><button type="button" id="ask-close">Close</button></div>
     <div class="body">
       <div class="info">
-        <h2 id="ask-title">Ask an agent what fits you</h2>
-        <p class="summary">Paste this into an agent that can read your workspace. It looks at how you work, searches this catalogue and suggests up to five plugins. It is told to install nothing.</p>
+        <h2 id="ask-title"></h2>
+        <p class="summary" id="ask-about"></p>
         <label for="ask-prompt">The prompt, which you can change</label>
         <textarea id="ask-prompt" rows="14" spellcheck="false"></textarea>
         <button type="button" id="ask-copy">Copy prompt</button>
-        <p class="report">The agent reads <a href="data/catalog.json" target="_blank" rel="noopener noreferrer">the catalogue as JSON</a>. You can use it too.</p>
+        <p class="report" id="ask-data">The agent reads <a href="data/catalog.json" target="_blank" rel="noopener noreferrer">the catalogue as JSON</a>. You can use it too.</p>
       </div>
     </div>
   </div>
