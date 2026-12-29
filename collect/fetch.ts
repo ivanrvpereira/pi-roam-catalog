@@ -72,7 +72,7 @@ export async function fetchRepos(
 	folder: Folder,
 	gitHub: GitHub,
 	repos: readonly RepoFacts[],
-	{ done, signal }: { readonly done: (count: number) => void; readonly signal: AbortSignal | undefined },
+	{ done, signal }: { readonly done: (count: number, repo: string) => void; readonly signal: AbortSignal | undefined },
 ): Promise<{ readonly files: Map<string, RepoFiles>; readonly failed: Map<string, string> }> {
 	const files = new Map<string, RepoFiles>();
 	const failed = new Map<string, string>();
@@ -87,7 +87,7 @@ export async function fetchRepos(
 			write(file, JSON.stringify(now));
 			files.set(facts.repo, now);
 			fetched += 1;
-			done(fetched);
+			done(fetched, facts.repo);
 		} catch (error) {
 			failed.set(facts.repo, reasonOf(error, signal));
 			if (areTooMany(failed.size, repos.length))

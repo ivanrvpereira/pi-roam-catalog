@@ -61,6 +61,7 @@ export function gitHub(
 	run: Run,
 	signal?: AbortSignal,
 	wait: Wait = (ms) => sleep(ms, undefined, signal === undefined ? {} : { signal }),
+	say: (text: string) => void = () => {},
 ): GitHub {
 	async function api(args: readonly string[]): Promise<{ readonly text: string; readonly status: number }> {
 		let words = "";
@@ -75,7 +76,10 @@ export function gitHub(
 			// A query answered in part comes with an error code and its data.
 			if (!limited && /^\s*\{"data":\{/.test(text)) return { text, status: 200 };
 			if (!limited && [403, 404, 409, 422, 451].includes(status)) return { text, status };
-			await wait(limited ? 65_000 : 4_000 * (tried + 1));
+			const ms = limited ? 65_000 : 4_000 * (tried + 1);
+			const why = limited ? "GitHub's limit is reached" : `GitHub gave no answer (${words.split("\n")[0]})`;
+			say(`${why}: trying again in ${ms / 1000} s`);
+			await wait(ms);
 		}
 		if (/rate limit|HTTP 429/i.test(words)) throw new Problem("rate-limit");
 		if (!/HTTP \d{3}/.test(words) && NO_CONNECTION.test(words)) throw new Problem("offline");

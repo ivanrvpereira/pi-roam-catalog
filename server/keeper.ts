@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, normalize } from "node:path";
 import {
+	arr,
 	bool,
 	contribute,
 	EpochMs,
@@ -17,17 +18,32 @@ import {
 	sleep,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { type LogLine as Line, readLog } from "../collect/log.ts";
 import { Problem } from "../collect/problem.ts";
 import { lookAtTools, runProgram } from "../collect/run.ts";
-import { type Change, folderAt, type Result, toolsFor, updaterAt } from "../collect/update.ts";
+import { type Change, folderAt, type Progress, type Result, toolsFor, updaterAt } from "../collect/update.ts";
 import { messages } from "../messages.ts";
-import { Fact, LastRun, type Names, Outcome, Report, Running, Settings, SettingsChange, ToolsFound } from "../own.ts";
+import {
+	Fact,
+	LastRun,
+	LogLine,
+	type Names,
+	Outcome,
+	Report,
+	Running,
+	Settings,
+	SettingsChange,
+	ToolsFound,
+} from "../own.ts";
 import { catalogPlugin } from "../plugin.ts";
 import { modelAsker } from "./model.ts";
 import { due, isTimeZone, nextMoment } from "./schedule.ts";
 
 const LOOK_EVERY_MS = 30_000;
 const NAMES_SHOWN = 50;
+const LINES_SHOWN = 200;
+/** A run may say many things a second; a page is told this often. */
+const SHOW_EVERY_MS = 500;
 /** Two starts at once are one run. */
 const ONE_RUN = "run";
 
@@ -78,13 +94,14 @@ const RunJob = catalogPlugin.job("run", {
 });
 
 export const CatalogKeeper = catalogPlugin.local("keeper", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		...KEPT,
 		running: nullable(Running),
 		next: nullable(EpochMs),
 		tools: nullable(ToolsFound),
+		log: arr(LogLine),
 		/** Starts the daily run if it is due. */
 		tick: method(),
 		runNow: method(),
@@ -92,47 +109,100 @@ export const CatalogKeeper = catalogPlugin.local("keeper", {
 		setPaused: method(obj({ paused: bool() })),
 		change: method(SettingsChange),
 		lookAtTools: method(),
+		lookAtLog: method(),
 	},
 });
+
+type Live = Omit<Running, "startedAt" | "stage" | "count">;
 
 export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CatalogKeeper, (_params, self) => {
 		const kept = self.document(Kept);
 		const tools = self.writable<Static<typeof ToolsFound> | null>(null);
+		/** What else there is to say about the run at work, for as long as it is. */
+		const live = self.writable<Live | null>(null);
+		const log = self.writable<LogLine[]>([]);
 		const askerFor = modelAsker(self);
 
 		const runs = self.job(RunJob, {
-			run: async ({ does }, ctx): Promise<RunResult> => {
+			run: async ({ does, by }, ctx): Promise<RunResult> => {
 				const { settings, last } = kept.value;
 				const signal = ctx.abortSignal;
 				const { model, repo, folder } = settings;
-				const collected = toolsFor(folderAt(folder), runProgram, model && askerFor(model, ctx), signal);
+				let progress: Pick<Progress, "count" | "total" | "asked" | "notes"> & { readonly stage: string } = {
+					stage: does === "publish" ? "publish" : "",
+					count: 0,
+					total: null,
+					asked: 0,
+					notes: [],
+				};
+				// Publishing goes on with the log of the run whose page it is.
+				let lines: Line[] = does === "publish" ? log.value : [];
+				let activeAt = Date.now();
+				const show = () => {
+					const { stage, count, total, asked, notes } = progress;
+					live.set({ activeAt: activeAt as EpochMs, total, asked, model, notes: [...notes] });
+					log.set(lines as LogLine[]);
+					void ctx.state
+						.change((draft) => Object.assign(draft, { stage, count }), ctx, { persistence: { kind: "deferred" } })
+						.catch(() => {});
+				};
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				const showSoon = () => {
+					activeAt = Date.now();
+					timer ??= setTimeout(() => {
+						timer = undefined;
+						if (signal?.aborted !== true) show();
+					}, SHOW_EVERY_MS);
+				};
+				const collected = toolsFor(folderAt(folder), runProgram, model && askerFor(model, ctx), signal, (line) => {
+					lines = [...lines, line].slice(-LINES_SHOWN);
+					showSoon();
+				});
+				const { say } = collected.log;
+				const ended = (result: RunResult): RunResult => {
+					const { outcome, problem } = result;
+					say(`run: ${outcome}${problem === null ? "" : `: ${problem.kind} ${problem.about}`}`);
+					return result;
+				};
+				show();
+				say(
+					`run: ${does} started ${by === "schedule" ? "at its time" : "by hand"}, ${model === null ? "without a model" : `with ${model.model}, thinking ${model.thinking}`}`,
+				);
 				const updater = updaterAt(folder, collected);
 				let report = does === "publish" ? (last?.report ?? null) : null;
 				try {
 					if (does === "update") {
 						tools.set(await lookAtTools(runProgram, signal));
-						const progress = (stage: string, count: number) =>
-							void ctx.state
-								.change((draft) => Object.assign(draft, { stage, count }), ctx, {
-									persistence: { kind: "deferred" },
-								})
-								.catch(() => {});
-						const result = await updater.update(repo, progress);
+						const result = await updater.update(repo, (now) => {
+							progress = now;
+							showSoon();
+						});
+						progress = { ...progress, stage: "publish", count: 0, total: null };
 						report = reportOf(result);
-						if (result.failures.length > 0) return { outcome: "refused", problem: null, report };
+						if (result.failures.length > 0) return ended({ outcome: "refused", problem: null, report });
 						const now = kept.value.settings;
 						if (!now.publishing || now.repo !== repo || now.folder !== folder)
-							return { outcome: "ready", problem: null, report };
+							return ended({ outcome: "ready", problem: null, report });
 					}
-					return { outcome: (await updater.publish(repo)) ? "published" : "same", problem: null, report };
+					return ended({
+						outcome: (await updater.publish(repo)) ? "published" : "same",
+						problem: null,
+						report,
+					});
 				} catch (error) {
 					signal?.throwIfAborted();
 					if (!(error instanceof Problem)) reportError("catalog: a run", error, ctx);
 					const about = error instanceof Error ? error.message.slice(0, 300) : "";
 					const problem =
 						error instanceof Problem ? { kind: error.kind, about: error.about } : { kind: "unexpected", about };
-					return { outcome: "failed", problem, report };
+					return ended({ outcome: "failed", problem, report });
+				} finally {
+					clearTimeout(timer);
+					if (signal?.aborted !== true) {
+						log.set(lines as LogLine[]);
+						live.set(null);
+					}
 				}
 			},
 			finish: async (outcome, tx) => {
@@ -159,10 +229,14 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 			next: self.derive([kept], ([{ settings, paused }]) =>
 				paused || settings.repo === "" ? null : (nextMoment(settings, Date.now()) as EpochMs),
 			),
-			running: self.derive([runs.running], ([[run]]) =>
-				run === undefined || run.phase === "blocked" ? null : { startedAt: run.args.startedAt, ...run.state },
-			),
+			running: self.derive([runs.running, live], ([[run], live]) => {
+				if (run === undefined || run.phase === "blocked") return null;
+				const { startedAt } = run.args;
+				const unknown: Live = { activeAt: startedAt, total: null, asked: 0, model: null, notes: [] };
+				return { startedAt, ...run.state, ...(live ?? unknown) };
+			}),
 			tools: self.derive([tools], ([found]) => found),
+			log: self.derive([log], ([lines]) => lines),
 			tick: async (ctx) => {
 				const now = Date.now();
 				const { settings, paused, handled } = kept.value;
@@ -203,6 +277,11 @@ export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 			},
 			lookAtTools: async (ctx) => {
 				tools.set(await lookAtTools(runProgram, ctx.abortSignal));
+				return null;
+			},
+			lookAtLog: async () => {
+				if (log.value.length === 0 && live.value === null)
+					log.set(readLog(folderAt(kept.value.settings.folder), LINES_SHOWN) as LogLine[]);
 				return null;
 			},
 		};

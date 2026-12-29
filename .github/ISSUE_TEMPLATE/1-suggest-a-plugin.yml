@@ -8,7 +8,7 @@ body:
       value: |
         Most plugins are found without a suggestion, but a new one can take days to appear. Search the [catalogue](https://ivanrvpereira.github.io/pi-roam-catalog/) first.
 
-        Listed are public repositories created on or after 13 December 2026. Of an older one, only its plugins for Pi Roam are listed, once it was suggested and accepted. A listing is no review of the plugin.
+        Listed are public repositories created on or after 13 December 2026. Of an older one, only its plugins for Pi Roam are listed. A listing is no review of the plugin.
   - type: input
     id: repository
     attributes:

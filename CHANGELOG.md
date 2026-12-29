@@ -7,8 +7,10 @@
 - A prompt to copy, with which your own agent finds plugins that fit your workspace.
 - A search shows the best match first. Without one, repositories take turns by their stars.
 - The Pi Roam plugin that updates it every day: collects, describes, checks and publishes.
+- The plugin shows a run at work: its stage, how far it is, its model, problems as they come up, and its log.
 - Install commands keep the branch, tag or version their author names.
-- `submissions.txt`: repositories people suggest in a pull request, which a check looks at. Of a repository older than Pi Roam, only the plugins are listed.
+- `submissions.txt`: repositories people suggest in a pull request, which a check looks at.
+- Plugins in repositories older than Pi Roam are found and listed too, without the repository itself.
 - Only what Pi Roam would load counts as a plugin.
 - Unclear repositories are judged by where their manifests are and what their README says about Pi Roam.
 - The check compares entries one by one, also in each category, and names what is gone and why.

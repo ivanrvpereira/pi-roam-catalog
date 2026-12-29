@@ -20,6 +20,8 @@ export function useWords() {
 		t,
 		moment: (at: number): string =>
 			new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at),
+		clock: (at: number): string => new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(at),
+		passed: (ms: number): string => t("duration", Math.max(0, Math.floor(ms / 1000))),
 		problem: ({ kind, about }: Fact): { readonly title: string; readonly help: string } => {
 			if (kind === "program-missing")
 				return { title: t("problem_program-missing", about), help: t("problem_program-missingHelp") };

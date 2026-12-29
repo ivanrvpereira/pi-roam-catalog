@@ -79,7 +79,7 @@ function NamesPart({ names, title }: { readonly names: Names; readonly title: st
 
 type FactsProps = { readonly facts: readonly Fact[]; readonly title: string; readonly tone: "negative" | "warning" };
 
-function Facts({ facts, title, tone }: FactsProps) {
+export function Facts({ facts, title, tone }: FactsProps) {
 	if (facts.length === 0) return null;
 	return (
 		<div className={styles.notice} data-tone={tone}>

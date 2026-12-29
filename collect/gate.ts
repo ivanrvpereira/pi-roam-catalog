@@ -12,7 +12,7 @@ import type { Decision, RelatedQuestion, RepoFacts } from "./types.ts";
 export type Unclear = Required<Pick<Decision, "seen" | "evidence">> & { readonly question: RelatedQuestion };
 
 export type Gate = {
-	/** Repositories whose files may be fetched: public, young enough and related to Pi Roam. */
+	/** Repositories whose files may be fetched: public, and related to Pi Roam. */
 	readonly related: readonly RepoFacts[];
 	readonly decisions: Readonly<Record<string, Decision>>;
 	/** Repositories a model has to judge, in the order to ask in, with what their decision will be made from. */
@@ -25,6 +25,9 @@ export type Gate = {
 	readonly names: Readonly<Record<string, string>>;
 };
 
+/** Whether anything in a repository can be made for Pi Roam. */
+const isInItsTime = ({ createdAt, pushedAt }: RepoFacts): boolean => createdAt >= FIRST_DAY || pushedAt >= FIRST_DAY;
+
 /** The removals of repositories that have another name by now, by that name. */
 export const removalsNow = ({ removed }: Curation, answers: ReadonlyMap<string, RepoFacts | Unanswered>): Removal[] =>
 	removed.flatMap((removal) => {
@@ -34,8 +37,9 @@ export const removalsNow = ({ removed }: Curation, answers: ReadonlyMap<string, 
 	});
 
 /**
- * Decides from names and dates before any file is asked for. Only a repository that is young enough, and that nothing
- * says anything about yet, has its files looked at. An answer stands until a model gives another one.
+ * Decides from names and dates before any file is asked for. Only a repository that somebody pushed to since Pi Roam's
+ * first day, and that nothing says anything about yet, has its files looked at. An answer stands until a model gives
+ * another one. No model is asked about an older repository: only its plugins are listed, and those show by themselves.
  */
 export async function gate(
 	candidates: Candidates,
@@ -68,7 +72,7 @@ export async function gate(
 		unknown.push(repo);
 		if (before !== undefined) decisions[repo] = before;
 	};
-	const young = new Map<
+	const open = new Map<
 		string,
 		{ readonly facts: RepoFacts; readonly names: string[]; readonly sources: Set<string>; isSubmitted: boolean }
 	>();
@@ -79,15 +83,15 @@ export async function gate(
 		const isSubmitted = [name, present].some((each) => submitted.has(each.toLowerCase()));
 		if (facts === "gone" && isSubmitted) note("submission left out", `${name}: no public repository`);
 		if (facts === "unknown") leaveOpen(name, decided[name]);
-		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && (facts.createdAt >= FIRST_DAY || isSubmitted)) {
+		else if (facts !== "gone" && !isRepoRemoved(rules, facts.repo) && (isInItsTime(facts) || isSubmitted)) {
 			// What was found under a harmless name may have been renamed since.
 			const secrets = secretsIn(facts.repo);
 			if (secrets.length > 0) {
 				note("repository left out", `${name}: possible secret (${secrets.join(", ")}) in its present name`);
 				continue;
 			}
-			const known = young.get(facts.repo) ?? { facts, names: [], sources: new Set(), isSubmitted: false };
-			young.set(facts.repo, known);
+			const known = open.get(facts.repo) ?? { facts, names: [], sources: new Set(), isSubmitted: false };
+			open.set(facts.repo, known);
 			known.names.push(name);
 			known.isSubmitted ||= isSubmitted;
 			for (const source of candidates[name] ?? []) known.sources.add(source);
@@ -95,7 +99,7 @@ export async function gate(
 	}
 
 	const unjudged: { readonly facts: RepoFacts; readonly seen: string; readonly before: Decision | undefined }[] = [];
-	for (const { facts, names, sources, isSubmitted } of young.values()) {
+	for (const { facts, names, sources, isSubmitted } of open.values()) {
 		const { repo } = facts;
 		const seen = hash([RELATED_VERSION, facts.description, facts.topics, facts.head]);
 		const before = decided[repo] ?? names.map((name) => decided[name]).find((decision) => decision !== undefined);
@@ -115,6 +119,10 @@ export async function gate(
 			const question = await evidenceOf(gitHub, facts);
 			if (question === "clear") {
 				decisions[repo] = { related: "yes", by: "listing", seen: "" };
+				return;
+			}
+			if (facts.createdAt < FIRST_DAY) {
+				decisions[repo] = { related: "no", by: "listing", seen };
 				return;
 			}
 			const evidence = hash([RELATED_VERSION, question]);
@@ -144,7 +152,7 @@ export async function gate(
 		if (decision.related !== "yes" && !names.includes(repo) && !isRepoRemoved(rules, repo))
 			decisions[repo] ??= decision;
 
-	const related = [...young.values()]
+	const related = [...open.values()]
 		.map(({ facts }) => facts)
 		.filter(({ repo }) => decisions[repo]?.related === "yes");
 	const renames = names.flatMap((name): [string, string][] => {

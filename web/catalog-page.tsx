@@ -4,7 +4,9 @@ import { useEffect, useEffectEvent } from "react";
 import styles from "./catalog.module.css";
 import { type HeldCatalog, useCatalog } from "./held.ts";
 import { LastRunPart } from "./last-run.tsx";
+import { LogPart } from "./log-part.tsx";
 import { ProblemNotice } from "./notice.tsx";
+import { RunningPart } from "./running-part.tsx";
 import { SettingsPart } from "./settings-part.tsx";
 import { useWords } from "./words.ts";
 
@@ -29,7 +31,13 @@ function Loaded({ held }: { readonly held: HeldCatalog }) {
 	const run = useAction(held);
 	const pause = useAction(held);
 	const look = useAction(held);
-	const lookOnce = useEffectEvent(() => void look.run((ctx) => held.plain.lookAtTools(ctx)));
+	const lookOnce = useEffectEvent(
+		() =>
+			void look.run(async (ctx) => {
+				await held.plain.lookAtLog(ctx);
+				return held.plain.lookAtTools(ctx);
+			}),
+	);
 	useEffect(() => lookOnce(), []);
 	const nextWords = next !== null ? moment(next) : settings.repo === "" ? t("nextNoRepo") : t("nextPaused");
 	const nowWords =
@@ -37,7 +45,7 @@ function Loaded({ held }: { readonly held: HeldCatalog }) {
 			? t("idle")
 			: running.count === 0
 				? stage(running.stage)
-				: `${stage(running.stage)} (${t("done", running.count)})`;
+				: `${stage(running.stage)} (${running.total === null ? t("done", running.count) : t("doneOf", running.count, running.total)})`;
 	return (
 		<main className={styles.page} data-catalog="">
 			<header className={styles.head}>
@@ -69,6 +77,13 @@ function Loaded({ held }: { readonly held: HeldCatalog }) {
 				<ValueRow data={{ "data-catalog-now": running?.stage ?? "" }} label={t("state")} value={nowWords} />
 				<ValueRow data={{ "data-catalog-next": "" }} label={t("next")} value={nextWords} />
 			</RowList>
+			{running === null ? null : (
+				<section className={styles.part}>
+					<RowHeading>{t("progress")}</RowHeading>
+					<RunningPart running={running} />
+				</section>
+			)}
+			<LogPart folder={settings.folder} isRunning={running !== null} lines={held.data.log} />
 			<section className={styles.part}>
 				<RowHeading>{t("last")}</RowHeading>
 				<LastRunPart held={held} last={last} />

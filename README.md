@@ -25,7 +25,7 @@ To help with the code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a secur
 
 ## What is listed
 
-- Public GitHub repositories created on or after 13 December 2026 that have to do with Pi Roam. Older ones are listed only if they are in `submissions.txt`, and then only their plugins.
+- Public GitHub repositories created on or after 13 December 2026 that have to do with Pi Roam. Of older ones, only their plugins for Pi Roam.
 - As a plugin counts what Pi Roam can load: a folder with a valid `plugin.json` and a server, worker or web file. A part of another plugin has no entry of its own.
 - Copies, unchanged forks, templates and test plugins stay out.
 - A picture is copied into the page only where every licence the project states allows it. Otherwise the page shows it from its address on GitHub.

@@ -85,6 +85,8 @@ export type Asking<T> = {
 	/** The answer if it can be used, else `null`. */
 	readonly accept: (value: unknown) => T | null;
 	readonly answered: (at: number, answer: T) => void;
+	/** Each time there is no answer, or none that can be used. */
+	readonly unanswered?: (at: number, why: string) => void;
 	/** Takes one request from those the run has left; `false` when there is none. */
 	readonly mayAsk: () => boolean;
 	readonly signal: AbortSignal | undefined;
@@ -98,29 +100,32 @@ export type Asking<T> = {
 export async function askAll<T>(
 	job: Job,
 	questions: readonly Question[],
-	{ ask, accept, answered, mayAsk, signal }: Asking<T>,
+	{ ask, accept, answered, unanswered = () => {}, mayAsk, signal }: Asking<T>,
 ): Promise<string | null> {
 	const failures = new Map<number, string>();
 	let failedInARow = 0;
 	let open = questions.map((question, at) => ({ at, question }));
 	for (let round = 0; round < 2; round++) {
-		const unanswered = new Set<number>();
+		const again = new Set<number>();
 		await pooled(open, AT_ONCE, async ({ at, question }) => {
 			if (failedInARow >= FAILURES_IN_A_ROW_MAX || !mayAsk()) return;
 			try {
 				const answer = accept(answerIn(await ask(promptOf(job, question))));
 				failedInARow = 0;
 				failures.delete(at);
-				if (answer === null) unanswered.add(at);
-				else answered(at, answer);
+				if (answer !== null) return answered(at, answer);
+				again.add(at);
+				unanswered(at, "it can't be used");
 			} catch (error) {
-				failures.set(at, reasonOf(error, signal));
+				const why = reasonOf(error, signal);
+				failures.set(at, why);
 				failedInARow += 1;
-				unanswered.add(at);
+				again.add(at);
+				unanswered(at, why);
 			}
 		});
 		signal?.throwIfAborted();
-		open = open.filter(({ at }) => unanswered.has(at));
+		open = open.filter(({ at }) => again.has(at));
 	}
 	return [...failures.values()].at(-1) ?? null;
 }

@@ -6,7 +6,7 @@ What a run reads, decides, checks and publishes, how the page orders entries, an
 
 1. `prepare`: updates the working copy and its hand-made decisions, also when a run goes on.
 2. `discover`: searches GitHub, npm and [pi-roam-directory](https://github.com/exomoon0/pi-roam-directory).
-3. `gate`: decides by removal list, visibility and date before any file is read. Then it looks for evidence in the repositories that nothing says anything about yet.
+3. `gate`: decides by removal list, visibility and the dates a repository was made and last pushed to before any file is read. Then it looks for evidence in the repositories that nothing says anything about yet.
 4. `judge`: asks the model about repositories that don't show whether they have to do with Pi Roam. Unsure means out.
 5. `fetch`: reads the repositories that changed and chooses the pictures.
 6. `describe`: asks the model about entries that are new or whose own text changed.
@@ -22,6 +22,8 @@ An install command is made anew from the entry's own repository, or from an npm 
 ## Which repositories have to do with Pi Roam
 
 A repository is a clear case when a `plugin.json` in it names Pi Roam's schema, or the `package.json` beside one or at the top names Pi Roam's package. For any other, the model gets its description, topics and the names at its top, where its `plugin.json` files are, and the lines of its README around mentions of Pi Roam. It is asked again only when one of these or the question changes. Repositories nobody judged yet come first, and their owners take turns.
+
+A repository made before 13 December 2026, when Pi Roam became public, is listed with its plugins alone, never as a project. It has to be a clear case or in pi-roam-directory: the model isn't asked. One that nobody pushed to since that day isn't read. Where it holds the same plugin as a newer repository, the newer one's is listed.
 
 ## What counts as a plugin
 
@@ -57,7 +59,7 @@ A search shows the best match first: the exact title, then words in the title, t
 | `plugins.json` | Where copied plugins come from, and names of examples. |
 | `pictures.json` | Pictures to skip or add, and which part of an animation to show. |
 
-`submissions.txt` at the top of `main` holds the repositories people suggested and a maintainer accepted: one `owner/name` a line, and `#` starts a comment. They need not be found by a search or judged, and may be older than Pi Roam; then only their plugins are listed. All other rules hold for them too. A bad line is noted and left out. Without the file, or where it is a link, a run fails.
+`submissions.txt` at the top of `main` holds the repositories people suggested and a maintainer accepted: one `owner/name` a line, and `#` starts a comment. They need not be found by a search or judged. All other rules hold for them too. A bad line is noted and left out. Without the file, or where it is a link, a run fails.
 
 In a pull request, a check reads the new lines and their repositories through GitHub's API. It names lines that were taken out. It doesn't look for copies of listed plugins.
 

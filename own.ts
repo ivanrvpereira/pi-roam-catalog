@@ -79,14 +79,30 @@ export const LastRun = obj({
 });
 export type LastRun = Static<typeof LastRun>;
 
-export const Running = obj({ startedAt: EpochMs, stage: str(), count: int({ min: 0 }) });
+export const Running = obj({
+	startedAt: EpochMs,
+	/** When it last said anything: one that hangs says nothing. */
+	activeAt: EpochMs,
+	stage: str(),
+	count: int({ min: 0 }),
+	/** Of how many, where that is known. */
+	total: nullable(int({ min: 0 })),
+	/** Requests to the model so far. */
+	asked: int({ min: 0 }),
+	/** The model this run began with, whatever the settings say now. */
+	model: nullable(ModelChoice),
+	notes: arr(Fact),
+});
 export type Running = Static<typeof Running>;
+
+export const LogLine = obj({ at: EpochMs, text: str() });
+export type LogLine = Static<typeof LogLine>;
 
 export const ToolsFound = obj({ missing: arr(str()), signedIn: bool() });
 
 /** The catalogue as the Pi's owner sees and steers it. */
 export const Catalog = catalogPlugin.remote("catalog", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -97,6 +113,8 @@ export const Catalog = catalogPlugin.remote("catalog", {
 		last: nullable(LastRun),
 		next: nullable(EpochMs),
 		tools: nullable(ToolsFound),
+		/** The end of the log of the run there is, or of the last one. */
+		log: arr(LogLine),
 	},
 	methods: {
 		runNow: method(),
@@ -105,5 +123,7 @@ export const Catalog = catalogPlugin.remote("catalog", {
 		setPaused: method(obj({ paused: bool() })),
 		change: method(SettingsChange),
 		lookAtTools: method(),
+		/** Reads the last run's log from the working copy, where this server hasn't run one yet. */
+		lookAtLog: method(),
 	},
 });

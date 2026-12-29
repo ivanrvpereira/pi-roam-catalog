@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { FIRST_DAY } from "./discover.ts";
 import { type Folder, readJson } from "./folder.ts";
 import { NO_SUBMISSIONS, readSubmissions, SUBMISSIONS, type Submissions } from "./submissions.ts";
 import type { EntryBase } from "./types.ts";
@@ -62,18 +61,11 @@ const folder = (path: string) => path.replace(/^(\.?\/)+|\/+$/g, "");
 export const isRepoRemoved = ({ removed }: Curation, repo: string): boolean =>
 	removed.some((each) => each.path === undefined && same(each.repo, repo));
 
-/** Whether a repository made on this day may be listed: an older one only where it was submitted. */
-export const isYoungEnough = (
-	{ submitted }: Curation,
-	{ repo, createdAt }: Pick<EntryBase, "repo" | "createdAt">,
-): boolean => createdAt >= FIRST_DAY || submitted.repos.some((each) => same(each.repo, repo));
-
 /** Whether a person decided that this entry stays out. */
 export const isLeftOutByHand = (
 	curation: Curation,
-	entry: Pick<EntryBase, "repo" | "path" | "type" | "name" | "createdAt">,
+	entry: Pick<EntryBase, "repo" | "path" | "type" | "name">,
 ): boolean =>
-	!isYoungEnough(curation, entry) ||
 	isEntryRemoved(curation, entry) ||
 	curation.repos.related[entry.repo] === "no" ||
 	curation.repos.notListed[entry.repo] !== undefined ||

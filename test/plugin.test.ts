@@ -102,6 +102,7 @@ function searched(names: string[], started = Date.now()): void {
 			started: new Date(started).toISOString(),
 			curation,
 			done: ["discover"],
+			asked: 0,
 			notes: [],
 		}),
 	);
@@ -205,6 +206,33 @@ describe("a run", () => {
 		assert.equal(runsStarted(), 2);
 	});
 
+	it("shows where it is and its log while it is at work, and keeps the log over a restart", async () => {
+		searched(["ann/one"]);
+		gitHubHas([plugin("ann/one")], { hang: true });
+		await setUp(server);
+		await runNow();
+		const { running, log } = await eventually(() =>
+			withCatalog(server, async ({ running, log }) =>
+				running.value?.stage === "gate" ? { running: running.value, log: log.value } : undefined,
+			),
+		);
+		assert.deepEqual([running.model?.model, running.asked, running.total], ["faux-1", 0, null]);
+		assert.equal(log[0]?.text, "run: update started by hand, with faux-1, thinking off");
+		assert.equal(log.at(-1)?.text, "gate: started");
+		gitHubHas([plugin("ann/one")]);
+		server = await server.restart(context);
+		await lastRun(server);
+		const ended = await withCatalog(server, async (catalog) => catalog.log.value);
+		assert.equal(ended.at(-1)?.text, "run: ready");
+		server = await server.restart(context);
+		const kept = await withCatalog(server, async (catalog, ctx) => {
+			await catalog.lookAtLog(ctx);
+			return eventually(async () => catalog.log.value.length > 0 && catalog.log.value);
+		});
+		assert.ok(kept.some(({ text }) => text === "described ann/one#"));
+		assert.equal(kept.at(-1)?.text, "run: ready");
+	});
+
 	it("says what is wrong when gh is signed out, and leaves the public page alone", async () => {
 		gitHubHas([], { signedOut: true });
 		await setUp(server, { publishing: true });
@@ -258,6 +286,24 @@ describe("the page", { skip: process.env.CHROMIUM_BIN === undefined }, () => {
 		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 		await page.browser.evaluate(`${button("Publish this page")}.click()`);
 		await page.browser.wait(`document.querySelector('[data-catalog-outcome="published"]') !== null`);
+	});
+
+	it("shows a run at work", async () => {
+		searched(["ann/one"]);
+		gitHubHas([plugin("ann/one")], { hang: true });
+		await setUp(page.server);
+		await page.open(ADDRESS);
+		await withCatalog(page.server, (catalog, ctx) => catalog.runNow(ctx));
+		await page.browser.wait(`document.querySelector('[data-stage="gate"][data-state="current"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-stage="discover"][data-state="done"]') !== null`);
+		await page.browser.wait(`document.querySelector("[data-catalog-log] pre")?.innerText.includes("gate: started")`);
+		await page.browser.wait(has("faux-1, thinking off"));
+		await page.browser.wait(`/[2-9] s/.test(document.querySelector("[data-catalog-elapsed]").innerText)`);
+		await shot("running");
+		await page.browser.colorScheme("dark");
+		await page.browser.size(PHONE);
+		await shot("running-phone-dark");
+		assert.equal(await page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
 	});
 
 	it("says that the model failed", async () => {

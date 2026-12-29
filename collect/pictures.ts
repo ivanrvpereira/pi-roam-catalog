@@ -65,6 +65,7 @@ export type PicturesDeps = {
 	/** Entries that stay as the page has them, with their pictures. */
 	readonly kept: readonly CatalogEntry[];
 	readonly note: Note;
+	readonly say: (text: string) => void;
 	readonly signal: AbortSignal | undefined;
 };
 
@@ -76,7 +77,7 @@ export async function choosePictures(
 	folder: Folder,
 	entries: readonly FoundEntry[],
 	repos: ReadonlyMap<string, { readonly facts: RepoFacts; readonly files: RepoFiles }>,
-	{ gitHub, fetchPicture, pictures, curation, kept, note, signal }: PicturesDeps,
+	{ gitHub, fetchPicture, pictures, curation, kept, note, say, signal }: PicturesDeps,
 ): Promise<PicturedEntry[]> {
 	const ledger = folder.site("data", "pictures.json");
 	const before = readJson<Record<string, Known>>(ledger, {});
@@ -118,6 +119,7 @@ export async function choosePictures(
 		if (picture.kind === "repo" && files.blobs[picture.ref]![1] > PICTURE_MAX_BYTES)
 			return { from, error: "over 10 MB" };
 		const got = await bytesOf(facts, picture);
+		say(`looked at a picture of ${facts.repo}`);
 		if (typeof got === "string") return { from: facts.head!, error: got };
 		const type = typeOf(got.bytes);
 		const measured = type === null ? "no picture" : await pictures.measure(got.bytes, type);

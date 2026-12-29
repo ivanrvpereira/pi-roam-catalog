@@ -118,6 +118,10 @@ export function select(
 	return { selected: [...kept, ...projects], excluded };
 }
 
+/** Older repositories come last: a plugin was in one of its own before anybody added it to their dotfiles. */
+const isMadeBefore = ({ createdAt: one }: RepoFacts, { createdAt: other }: RepoFacts): boolean =>
+	one < FIRST_DAY === other < FIRST_DAY ? one < other : other < FIRST_DAY;
+
 /** Folders with the same content: the oldest repository's stays. */
 function withoutTwins(plugins: readonly Plugin[], drop: (twin: Plugin, first: Selected) => void): Plugin[] {
 	const contentOf = ({ repo, path }: Selected) =>
@@ -126,7 +130,7 @@ function withoutTwins(plugins: readonly Plugin[], drop: (twin: Plugin, first: Se
 	for (const plugin of plugins) {
 		const content = contentOf(plugin);
 		const before = content === undefined ? undefined : first.get(content);
-		if (content !== undefined && (before === undefined || plugin.repo.facts.createdAt < before.repo.facts.createdAt))
+		if (content !== undefined && (before === undefined || isMadeBefore(plugin.repo.facts, before.repo.facts)))
 			first.set(content, plugin);
 	}
 	return plugins.filter((plugin) => {

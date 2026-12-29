@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Folder, folderAt, write } from "../collect/folder.ts";
 import type { GitHub, Unanswered } from "../collect/github.ts";
+import { runLog } from "../collect/log.ts";
 import { isFacet } from "../collect/plugin-rules.ts";
 import { Problem } from "../collect/problem.ts";
 import type { AskModel } from "../collect/questions.ts";
@@ -185,6 +186,7 @@ export function world(...repos: Repo[]): World {
 			fetchJson: async () => ({ objects: [] }),
 			now: () => new Date("2026-12-28T03:00:00Z"),
 			askModel,
+			log: runLog(made.folder),
 		}),
 		close: () => rmSync(root, { recursive: true, force: true }),
 	};

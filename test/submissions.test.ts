@@ -42,7 +42,7 @@ describe("a submitted repository", () => {
 		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/one#"]]);
 	});
 
-	it("made before Pi Roam is listed with its plugins alone, and only while it is submitted", async () => {
+	it("made before Pi Roam is listed with its plugins alone, and stays without its line", async () => {
 		unfound(
 			plugin("ann/new"),
 			suite("ann/old", { ...inFolder("one", "ann.one"), "bad/plugin.json": "{}" }, OLD),
@@ -58,8 +58,7 @@ describe("a submitted repository", () => {
 		w.repos[1] = { ...w.repos[1]!, repo: "ann/renamed", before: "ann/old" };
 		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/new#", "ann/renamed#one"]]);
 		submit("ann/new");
-		await update();
-		assert.deepEqual(ids(), ["ann/new#"]);
+		assert.deepEqual([(await update()).failures, ids()], [[], ["ann/new#", "ann/renamed#one"]]);
 	});
 
 	it("keeps to all other rules", async () => {
